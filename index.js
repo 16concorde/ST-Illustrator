@@ -18,10 +18,11 @@ import {createPromptInjection,bindPromptInjection} from './src/platform/prompt-i
 import {selectGenerationProfile,reconcileProfileSelection} from './src/profiles/profile-selection.js';
 import {parseGenerationBody,generationCandidates,createEggMarkerCache} from './src/profiles/easter-egg-selection.js';
 import {prepareGeneration,sendPrepared} from './src/generation/generation-lifecycle.js';
+import {captureGenerationTag,resolveGenerationTag} from './src/generation/generation-target.js';
 import {generationTimeoutSeconds} from './src/generation/generation-timeout.js';
 import {fingerprintKey,runWithQueue,validateQueueURL} from './src/queue/cloud-queue.js';
 import {randomId} from './src/platform/browser-crypto.js';
-import {createThumbnails,imageBlob,blobBase64,localImagePath,makeThumbnail} from './src/images/image-thumbnails.js';
+import {localImagePath} from './src/images/image-thumbnails.js';
 import {createFavorites,validateFavorite,favoritesEnabled,FAVORITE_FOLDER,FAVORITE_IMAGE_LIMIT} from './src/prompts/prompt-favorites.js';
 import {generationOptions,migrateGenerationOptions,migrateGenerationMode,runGenerationTask} from './src/generation/generation-options.js';
 import {waitForGeneration} from './src/generation/generation-delay.js';
@@ -34,7 +35,10 @@ import {createQueueTransport} from './src/queue/queue-network.js';
 import {hostFetch} from './src/platform/host-fetch.js';
 import {bindButtonPress} from './src/ui/button-press.js';
 import {checkedFetch,inStage,errorTitle,redactErrorText} from './src/platform/request-errors.js';
-import {prepareImageExport} from './src/images/image-export.js';
+import {downloadImageSelection} from './src/images/downloads.js';
+import {createImageStorage,browserRef} from './src/images/image-storage.js';
+import {createFolderStorage} from './src/images/image-storage-folder.js';
+import {createBrowserStorage} from './src/images/image-storage-browser.js';
 import {createImagePresentation} from './src/images/image-presentation.js';
 import {showImageBatchExport} from './src/ui/image-batch-export.js';
 import {readGenerationMetadata,generationInfo} from './src/images/image-metadata.js';
@@ -67,7 +71,7 @@ import {readVibeFiles,createVibePackage} from './src/vibe/vibe-files.js';
 import {createExtensionUpdater} from './src/platform/updates.js';
 import {archiveContext,validateArchivePath,archiveImageURL,imageArchiveLocation,rememberImage,archiveItems} from './src/images/image-archives.js';
 import {createProfilePreviews,ensureProfileIds,sampleSignature,SAMPLE_PROMPT} from './src/profiles/profile-previews.js';
-import {downloadImageSelection} from './src/images/downloads.js';
+
 import {migrateSwipeImages,readSwipeImage,writeSwipeImage,moveSwipeImage,swipeImageRecords,removeSwipeImages} from './src/chat/swipe-history.js';
 import { defaults, parseBodyBlocks, maskReasoning, renderedBlockRange, buildRequest, latestImageMessage, canAutoGenerate, validateFolder, imageDay, imageURL, normalizeProfile, delimiterPattern } from './src/core/core.js';
 
@@ -102,7 +106,9 @@ const connectionMigrated=migrateConnection(settings,{newInstallation});
 settings.floatingReroll ??= false;
 settings.floatingIconType=settings.floatingIconType==='fontawesome'?'fontawesome':'default';
 if(!validFontAwesomeIcon(settings.floatingIcon))settings.floatingIcon={...defaultFontAwesomeIcon};
-settings.exportFormat=settings.exportFormat==='jpg'?'jpg':'png';
+const migratedImageFormat=settings.exportFormat!==undefined;
+settings.storageFormat=(settings.storageFormat??settings.exportFormat)==='jpg'?'jpg':'png';
+delete settings.exportFormat;
 settings.queueUrl ||= 'https://miao-image-queue.savlu329.workers.dev';
 settings.keyHash ??= '';
 settings.rememberDirectKey ??= false;
@@ -114,7 +120,7 @@ if(settings.startTag===undefined){
 settings.endTag ??= '###';
 // The visible delimiters are authoritative, including for legacy saved patterns.
 settings.pattern = delimiterPattern(settings.startTag,settings.endTag);
-const running=new Map();
+const running=new Set();
 const attempted=new Set();
 const cardBindings=new WeakMap();
 let bindingCapture=null;
@@ -172,21 +178,25 @@ const persistProfilePreview=({profileId})=>{
         syncSettingsView();
     },verifyPersisted:verifyFields(select,expected)});
 };
-if(generationOptionsMigrated||connectionMigrated||generationModeMigrated)save();
+if(migratedImageFormat||generationOptionsMigrated||connectionMigrated||generationModeMigrated)save();
 const favorites=createFavorites({settings,persist:()=>persistSettings({key:'favorites',select:s=>s.promptFavorites})});
-const thumbnails=createThumbnails({fetchImage:url=>hostFetch(url),saveImage:saveBase64AsFile});
-const imagePresentation=createImagePresentation({getFormat:()=>settings.exportFormat,fetchImage:url=>hostFetch(url),saveJPEG:async(blob,folder,name)=>saveBase64AsFile(await blobBase64(blob),folder,name,'jpg'),onError:error=>notices.error('JPG 转换失败：'+error.message,'图片预览')});
-const bindImage=(image,url,options)=>imagePresentation.bind(image,url,options);
-async function saveGeneratedImage(data,folder,name){
-    const url=await inStage('image-save',()=>saveBase64AsFile(data,folder,name,'png'));
-    try{await thumbnails.ensure(url,imageBlob(data));}catch{notices.warning('原图已保存，缩略图未生成，可在图片页重试','喵喵文生图');}
+const folderStorage=createFolderStorage({fetchImage:hostFetch,saveImage:saveBase64AsFile,warn:m=>notices.warning(m),list:listFolderImages,
+    post:(endpoint,body)=>hostFetch('/api/'+endpoint,{method:'POST',headers:ctx().getRequestHeaders(),body:JSON.stringify(body)})});
+const imageStorage=createImageStorage({folder:folderStorage,browser:createBrowserStorage(accountScope),userId:accountScope,activeUser:getCurrentUserHandle,warn:m=>notices.warning(m)});
+const imagePresentation=createImagePresentation(imageStorage);
+const bindImage=imagePresentation.bind;
+function storageSnapshot(){return {location:imageStorage.location(),format:settings.storageFormat,folder:validateFolder(settings.folder),archive:archiveContext(ctx())};}
+async function saveGeneratedImage(data,storage,name,record){
+    const url=await inStage('image-save',()=>imageStorage.save(data,storage,name,record));
+    if(rememberImage(settings.imageArchive,url,storage.archive,location.href))save();
     return url;
 }
+async function storedLocation(url){return browserRef(url)?await imageStorage.info(url):imageArchiveLocation(url,location.href);}
 
 ensureProfileIds(settings.profiles);
 for(const warning of reconcileProfileSelection(settings))notices.warning(warning,'配置选择');
 const eggMarkerCache=createEggMarkerCache({read:readResourceMacros,key:()=>settings.promptConfig?.version===2?settings.promptConfig.params.eggMarker:settings.promptConfig?.fixed?.彩蛋标签});
-const profilePreviews=createProfilePreviews({profiles:()=>settings.profiles,library:()=>settings.vibeLibrary,prompt:()=>settings.samplePrompt,onQueued:()=>notices.info('例图已加入生图队列','喵喵文生图'),enqueue,generate:requestImage,saveImage:(data,scope)=>saveGeneratedImage(data,scope.folder,`sample-${Date.now()}-${randomId()}`),persist:persistProfilePreview,isCurrent:ownsSettings,onChange:detail=>{if(ownsSettings())settingsHost?.dispatchEvent(new CustomEvent('miao-profile-previews',{detail}));},onError:error=>generationError(error)});
+const profilePreviews=createProfilePreviews({profiles:()=>settings.profiles,library:()=>settings.vibeLibrary,prompt:()=>settings.samplePrompt,onQueued:()=>notices.info('例图已加入生图队列','喵喵文生图'),enqueue,generate:requestImage,saveImage:(data,scope,record)=>saveGeneratedImage(data,scope.storage,`sample-${Date.now()}-${randomId()}`,record),persist:persistProfilePreview,isCurrent:ownsSettings,onChange:detail=>{if(ownsSettings())settingsHost?.dispatchEvent(new CustomEvent('miao-profile-previews',{detail}));},onError:error=>generationError(error)});
 const directUser=getCurrentUserHandle(),directVault=createKeyVault(directUser);
 const customVault=createKeyVault(JSON.stringify([directUser,'custom-novelai']));
 const activeVault=()=>settings.naiConnection==='custom'?customVault:directVault;
@@ -293,46 +303,62 @@ function state(message,key) {
 
 function currentChat() { return String(ctx().getCurrentChatId()); }
 const promptIdentity=prompt=>String(prompt).replace(/\s+/g,' ').trim();
-function liveMessage(message,fallback){
-    if(ctx().chat.includes(message))return message;
-    const byId=message.miao_nai_image_id&&ctx().chat.find(m=>m.miao_nai_image_id===message.miao_nai_image_id);
-    if(byId)return byId;
-    if(!fallback)return null;
-    const candidate=ctx().chat[fallback.messageIndex];
-    if(!candidate||candidate.name!==fallback.name||!!candidate.is_user!==!!fallback.is_user||!!candidate.is_system!==!!fallback.is_system)return null;
-    const text=(candidate.swipe_id??0)===fallback.swipe?candidate.mes:candidate.swipes?.[fallback.swipe];
-    const matching=parseBodyBlocks(text,messagePattern(candidate,fallback.swipe),reasoningFormat()).filter(b=>fallback.contentIdentity?imageBlockIdentity(b)===fallback.contentIdentity:promptIdentity(b.prompt)===fallback.prompt);
-    return matching[fallback.occurrence]?candidate:null;
+function liveMessage(message,id=message.miao_nai_image_id){
+    const {chat}=ctx();
+    if(chat.includes(message)&&message.miao_nai_image_id===id)return message;
+    if(!id)return null;
+    const matches=chat.filter(candidate=>candidate.miao_nai_image_id===id);
+    return matches.length===1?matches[0]:null;
 }
 function taskTarget(task,inactive=false){
     if(task.cancelled||currentChat()!==task.chat)return null;
-    const message=liveMessage(task.message,task);if(!message)return null;
+    const message=liveMessage(task.message,task.messageId);
+    if(!message){task.cancelled=true;return null;}
     const active=(message.swipe_id??0)===task.swipe;if(!active&&!inactive)return null;
-    const text=active?message.mes:message.swipes?.[task.swipe];if(typeof text!=='string')return null;
-    const block=parseBodyBlocks(text,messagePattern(message,task.swipe),reasoningFormat()).filter(b=>imageBlockIdentity(b)===task.contentIdentity)[task.occurrence];
-    if(!block||block.start!==task.blockStart||block.raw!==task.blockRaw)return null;
-    if(task.profileSource==='egg'&&parseBodyBlocks(text,messagePattern(message,task.swipe),reasoningFormat()).at(-1)?.start!==block.start)return null;
+    const text=active?message.mes:message.swipes?.[task.swipe];
+    if(typeof text!=='string'){task.cancelled=true;return null;}
+    const pattern=messagePattern(message,task.swipe),format=reasoningFormat();
+    let checked=task.checked;
+    if(checked?.text!==text||checked.pattern!==pattern||checked.prefix!==format.prefix||checked.suffix!==format.suffix){
+        const all=parseBodyBlocks(text,pattern,format);
+        checked=task.checked={text,pattern,prefix:format.prefix,suffix:format.suffix,block:resolveGenerationTag(task.tag,text,all,format),last:all.at(-1)};
+    }
+    const {block}=checked;
+    if(!block||(task.profileSource==='egg'&&block!==checked.last)){task.cancelled=true;return null;}
     return {message,block};
 }
 function taskFor(message,block){
-    return [...running.values()].find(task=>{const target=taskTarget(task);return target?.message===message&&target.block.start===block.start;});
+    for(const task of running){
+        if(task.message!==message&&task.messageId!==message.miao_nai_image_id)continue;
+        const target=taskTarget(task);
+        if(target?.message===message&&target.block.bodyIndex===block.bodyIndex&&target.block.raw===block.raw)return task;
+    }
 }
-function generate(message,block,{automatic=false,egg}={}) {
+function generate(message,block,{automatic=false,egg,source}={}) {
     if(!automatic)errorPopup.recover({source:'generation'});
-    const chat=currentChat(),swipe=message.swipe_id??0;
-    const start=async()=>{
+    const chat=currentChat(),swipe=source?.swipe??message.swipe_id??0;
+    const live=liveMessage(message);
+    if(!live||(source&&source.chat!==chat)||(live.swipe_id??0)!==swipe){generationError(Error('聊天或分支已切换，请重新生成'));return;}
+    const text=source?.text??message.mes,pattern=source?.pattern??messagePattern(message,swipe),format=source?.format??reasoningFormat();
+    const tag=captureGenerationTag(text,parseBodyBlocks(text,pattern,format),block,format);
+    if(!tag){generationError(Error('原 tag 已删除或修改，请重新生成'));return;}
+    live.miao_nai_image_id??=randomId();
+    const task={message:live,messageId:live.miao_nai_image_id,chat,swipe,tag,storage:storageSnapshot(),status:'准备中'};
+    const target=taskTarget(task);
+    if(!target){generationError(Error('原 tag 已删除或修改，请重新生成'));return;}
+    const existing=taskFor(target.message,target.block);if(existing)return existing.promise;
+    task.previousRecord=state(target.message,identity(target.message,target.block));
+    running.add(task);
+    task.promise=Promise.resolve().then(async()=>{
+        if(egg===undefined&&settings.eggProfileEnabled&&(settings.promptConfig?.mode!=='builtin'||effectiveEnabled(settings.promptConfig,'egg'))){
+            await eggMarkerCache.read();
+            const current=taskTarget(task);
+            egg=!!current&&task.checked.block===task.checked.last;
+        }
         await settingsHost?.flush?.();await promptSaveTail;
-        const live=liveMessage(message);
-        if(chat!==currentChat()||!live||(live.swipe_id??0)!==swipe)throw Error('聊天或分支已切换，请重新生成');
-        const current=blocks(live).find(b=>b.start===block.start&&b.raw===block.raw);
-        if(!current)throw Error('原 tag 已删除或修改，请重新生成');
-        return startGeneration(live,current,{automatic,egg:egg===true});
-    };
-    if(egg!==undefined||!settings.eggProfileEnabled||settings.promptConfig?.mode==='builtin'&&!effectiveEnabled(settings.promptConfig,'egg')){try{return Promise.resolve(start()).catch(generationError);}catch(error){generationError(error);return;}}
-    return eggMarkerCache.read().then(marker=>{
-        const parsed=parseGenerationBody(message.mes,messagePattern(message),reasoningFormat(),marker);
-        egg=parsed.blocks.at(-1)?.start===block.start;return start();
-    }).catch(generationError);
+        return startGeneration(task,{automatic,egg:egg===true});
+    }).catch(generationError).finally(()=>{if(running.delete(task))renderAll();});
+    return task.promise;
 }
 function tagEditor(message,block){
     const chat=currentChat(),swipe=message.swipe_id??0;
@@ -358,40 +384,44 @@ function tagEditor(message,block){
         renderAll();generate(live,next.block);
     };
 }
-async function startGeneration(message,block,{automatic=false,egg=false}={}) {
-    message=liveMessage(message);if(!message)throw Error('原楼层已切换，请重新点击当前图片');
-    const key=identity(message,block), chat=currentChat(), taskId=`${chat}:${ctx().chat.indexOf(message)}:${key}`;
-    const existing=running.get(taskId)||taskFor(message,block);if(existing)return existing.promise;
-    message.miao_nai_image_id??=randomId();
+async function startGeneration(task,{automatic=false,egg=false}={}) {
+    let target=taskTarget(task);
+    if(!target)throw Error('聊天或 Tag 已切换，请重新生成');
+    const {message,block}=target;
     const {profile,profileId,profileName,source:profileSource}=selectGenerationProfile(settings,{egg});
-    const bound=bindingReferences(block.prompt).length>0;
-    if(bound)captureBindingTags();
-    if(bound)await characterBindings.settled(message,block);
+    task.profileSource=profileSource;
     // A reroll is a new generation with the currently selected profile.
     // Old requests stay immutable inside their image history versions.
-    const bindings=bound?await characterBindings.resolveLatest(message,block):undefined;
+    let bindings;
+    if(bindingReferences(block.prompt).length){
+        captureBindingTags();
+        await characterBindings.settled(message,block);
+        target=taskTarget(task);
+        if(!target)throw Error('聊天或 Tag 已切换，请重新生成');
+        bindings=await characterBindings.resolveLatest(target.message,target.block);
+    }
+    target=taskTarget(task);
+    if(!target)throw Error('聊天或 Tag 已切换，请重新生成');
     const request=buildRequest(profile,block.prompt,bindings,{layout:block.layout});
-    if(chat!==currentChat()||!blocks(message).some(b=>b.raw===block.raw&&b.start===block.start))throw Error('聊天或 Tag 已切换，请重新生成');
-    if(running.has(taskId))return running.get(taskId).promise;
     request.vibes=selectVibes(profile,settings.vibeLibrary);
-    const storage={root:validateFolder(settings.folder),context:archiveContext(ctx())};
-    attempted.add(taskId);
-    const task={profileId,profileName,profileSource,profile,request,blockStart:block.start,blockRaw:block.raw,status:'排队中',...generationOptions(settings),message,key,chat,messageIndex:ctx().chat.indexOf(message),name:message.name,is_user:!!message.is_user,is_system:!!message.is_system,swipe:message.swipe_id??0,prompt:promptIdentity(block.prompt),contentIdentity:imageBlockIdentity(block),occurrence:blocks(message).filter(b=>imageBlockIdentity(b)===imageBlockIdentity(block)).findIndex(b=>b.start===block.start),previousRecord:state(message,key),toolsEpoch:imageToolsEpoch};
-    const waiting=running.size>0||settings.cloudQueue;running.set(taskId,task);renderAll();
+    const storage=task.storage;
+    attempted.add(`${task.chat}:${ctx().chat.indexOf(target.message)}:${identity(target.message,target.block)}`);
+    const waiting=[...running].some(other=>other!==task&&other.request)||settings.cloudQueue;
+    Object.assign(task,generationOptions(settings),{profileId,profileName,profile,request,status:'排队中',toolsEpoch:imageToolsEpoch});
+    renderAll();
     if(waiting)notices.info('已加入生图队列','喵喵文生图');
-    queue=queue.then(async()=>{
+    return enqueue(async()=>{
         let target=taskTarget(task);if((automatic&&!settings.enabled)||!target)return;
         if(automatic && !canAutoGenerate(ctx().chat,target.message,settings.mode,streamActive))return;
-        const folder=storage.root;
+
         task.status='正在生图'; renderAll();
         const data=await requestImage(request,task,()=>{const target=taskTarget(task);return !!target&&(!automatic||canAutoGenerate(ctx().chat,target.message,settings.mode,streamActive));});
-        const url=await saveGeneratedImage(data,folder,`miao-${Date.now()}-${randomId()}`);
-        if(rememberImage(settings.imageArchive,url,storage.context,location.href))save();
+        const url=await saveGeneratedImage(data,storage,`miao-${Date.now()}-${randomId()}`,{request,profile,profileName,profileId,tagPrompt:block.prompt});
         // Switching swipes does not invalidate an image already being generated.
         target=taskTarget(task,true);if(!target) { notices.info('图片已保存，但原消息已删除或修改：'+url); return; }
-        writeSwipeImage(target.message,task.swipe,blockSlot(target.block),appendImageVersion(task.previousRecord,{url,request,tagPrompt:block.prompt,profileId,profileName,archive:storage.context,created:Date.now()}));
+        writeSwipeImage(target.message,task.swipe,blockSlot(target.block),appendImageVersion(task.previousRecord,{url,created:Date.now(),archive:storage.archive}));
         // Show the result before waiting for ST's chat-save request.
-        if(running.get(taskId)===task)running.delete(taskId);renderAll();
+        running.delete(task);renderAll();
         if(task.previousRecord&&task.toolsEpoch===imageToolsEpoch&&(target.message.swipe_id??0)===task.swipe){
             const root=document.querySelector(`#chat .mes[mesid="${ctx().chat.indexOf(target.message)}"] .mes_text`);
             const card=[...(root?.querySelectorAll('.miao-image-card')||[])].find(n=>n.dataset.miaoKey===identity(target.message,target.block));
@@ -399,30 +429,26 @@ async function startGeneration(message,block,{automatic=false,egg=false}={}) {
         }
         imageSaves++;try{await inStage('chat-save',()=>ctx().saveChat());}finally{imageSaves--;}
         notices.success('生图完成','喵喵文生图');
-    }).catch(error=>{
-        task.status='失败，点击重试'; task.error=String(error.message||error);
-        generationError(error);
-    }).finally(()=>{if(running.get(taskId)===task)running.delete(taskId);renderAll();});
-    task.promise=queue;return task.promise;
+    });
 }
 function selectedChatImage(message,block){
     const record=state(message,identity(message,block)),versions=imageVersions(record),wanted=Math.min(record?.selected??versions.length-1,versions.length-1);
     return versions[versions[wanted]?.deleted?versions.findLastIndex(v=>!v.deleted):wanted];
 }
 async function openChatImage(message,block,url){
-    const chat=currentChat(),swipe=message.swipe_id??0,all=blocks(message);
+    const chat=currentChat(),swipe=message.swipe_id??0,all=blocks(message),format=reasoningFormat();
     const resolve=item=>{
         const live=liveMessage(message);
         if(currentChat()!==chat||!live||(live.swipe_id??0)!==swipe)throw Error('聊天或分支已切换，请重新打开当前图片');
-        const target=blocks(live).filter(b=>imageBlockIdentity(b)===item.contentIdentity)[item.occurrence];
+        const target=resolveGenerationTag(item.tag,live.mes,blocks(live),reasoningFormat());
         if(!target)throw Error('原提示词已删除或修改，请重新打开当前图片');
         return {message:live,block:target};
     };
     const gallery=all.flatMap((b,index)=>{
         const image=selectedChatImage(message,b);if(!image?.url||image.deleted)return [];
-        return [{url:image.url,name:`本楼层插图 ${index+1}`,prompt:promptIdentity(b.prompt),contentIdentity:imageBlockIdentity(b),occurrence:all.filter(other=>imageBlockIdentity(other)===imageBlockIdentity(b)).findIndex(other=>other.start===b.start),start:b.start}];
+        return [{url:image.url,name:`本楼层插图 ${index+1}`,tag:captureGenerationTag(message.mes,all,b,format),bodyIndex:b.bodyIndex}];
     });
-    const selected=gallery.find(item=>item.start===block.start);if(!selected)return;
+    const selected=gallery.find(item=>item.bodyIndex===block.bodyIndex);if(!selected)return;
     await openImage(url,undefined,gallery,{selected,navigationLabel:'本楼层图片',regenerate:async item=>{
         const target=resolve(item);await generate(target.message,target.block);
         // A completed request may belong to an inactive swipe. Never retarget it.
@@ -431,6 +457,7 @@ async function openChatImage(message,block,url){
 }
 function makeCard(message,block) {
     const key=identity(message,block), card=el('div',undefined,'miao-image-card');
+    const source={chat:currentChat(),swipe:message.swipe_id??0,text:message.mes,pattern:messagePattern(message),format:reasoningFormat()};
     card.dataset.theme=resolvedTheme();
     card.dataset.miaoKey=key;
     card.dataset.miaoPrompt=promptIdentity(imageBlockIdentity(block));
@@ -451,7 +478,7 @@ function makeCard(message,block) {
         image.setAttribute('aria-label',`单击图片显示选项，${settings.rerollClicks===3?'三':'双'}击重新生成`);
         const cancelGesture=bindImageGesture(image,{getClicks:()=>settings.rerollClicks===3?3:2,
             onSingle:()=>{if(image.isConnected&&image.dataset.toolsEpoch===String(imageToolsEpoch))actions.hidden=!actions.hidden;},
-            onReroll:()=>{const now=Date.now();if(task||now-lastGestureReroll<900)return;lastGestureReroll=now;actions.hidden=true;guard(()=>generate(message,block))();}});
+            onReroll:()=>{const now=Date.now();if(task||now-lastGestureReroll<900)return;lastGestureReroll=now;actions.hidden=true;guard(()=>generate(message,block,{source}))();}});
         image.addEventListener('pointerdown',()=>{image.dataset.toolsEpoch=String(imageToolsEpoch);});
         image.addEventListener('click',()=>{image.dataset.toolsEpoch??=String(imageToolsEpoch);});
         card._cancelGesture=cancelGesture;
@@ -475,7 +502,7 @@ function makeCard(message,block) {
             const next=button('›',()=>switchTo(1),navigation);next.setAttribute('aria-label','下一张');next.title='下一张';
         }
         const operations=el('div',undefined,'miao-image-operations');actions.append(operations);
-        button('提示词',()=>showPrompt(current.tagPrompt??block.prompt,current.request?.vibes,current.profileName,false,true,tagEditor(message,block)),operations).setAttribute('aria-label','查看提示词');
+        button('提示词',async()=>{const record=(await imageStorage.getMetadata(current.url))?.record??current;return showPrompt(record.tagPrompt??block.prompt,record.request?.vibes,record.profileName,false,true,tagEditor(message,block));},operations).setAttribute('aria-label','查看提示词');
         if(favoritesEnabled(settings))button('收藏提示词',()=>openSettings('favorites',draftFromImage(current.url,current.tagPrompt??block.prompt,current.profileName)),operations).setAttribute('aria-label','收藏提示词与例图');
         operations.dataset.favorites=String(favoritesEnabled(settings));
         button('下载',()=>downloadImage(current.url),operations).setAttribute('aria-label','下载图片');button('放大',()=>openChatImage(message,block,current.url),operations).setAttribute('aria-label','放大查看');
@@ -483,13 +510,13 @@ function makeCard(message,block) {
         const remove=button('删除',async()=>{
             if(remove.disabled)return;remove.disabled=true;
             try{
-                const {folder,name}=imageArchiveLocation(current.url,location.href);await deleteImages(folder,[name]);
+                const {folder}=await storedLocation(current.url);await deleteImages(folder,[current.url]);
             }catch(error){notices.error(String(error.message||error),'删除失败',{escapeHtml:true});}
             finally{remove.disabled=false;}
         },operations);remove.setAttribute('aria-label','删除当前图');remove.title='删除当前图';
     }else if(!task){
         if(favoritesEnabled(settings))actions.classList.add('miao-empty-tools');
-        actions.hidden=false;button(task?.status||'生成插图',()=>generate(message,block)).disabled=!!task;
+        actions.hidden=false;button(task?.status||'生成插图',()=>generate(message,block,{source})).disabled=!!task;
         if(favoritesEnabled(settings))button('收藏提示词',()=>openSettings('favorites',{name:'提示词收藏',positive:block.prompt,images:[]}));
         button('查看提示词',()=>{
             const profile=settings.profiles[settings.active],enabled=profileVibeEnabled(profile);
@@ -500,7 +527,7 @@ function makeCard(message,block) {
     if(task){const progress=el('span',task.status,'miao-image-progress');progress.setAttribute('role','status');card.append(progress);}
     card.dataset.status=String(selected)+':'+versions.map(v=>v.url+':'+!!v.deleted).join('|')+':'+(task?.status||'')+':'+(settings.rerollClicks===3?3:2)+':favorites='+favoritesEnabled(settings);
     card.append(actions);
-    cardBindings.set(card,{message,controls:[...card.querySelectorAll('img,button')]});
+    cardBindings.set(card,{message,text:source.text,controls:[...card.querySelectorAll('img,button')]});
     return card;
 }
 function collectVisibleText(root) {
@@ -615,8 +642,8 @@ function renderAll() {
                 used.add(old);
                 old.dataset.theme=card.dataset.theme;
                 const bound=cardBindings.get(old),controls=[...old.querySelectorAll('img,button')];
-                const boundHere=bound?.message===message&&bound.controls.length===controls.length&&bound.controls.every(n=>old.contains(n));
-                const sameImage=old.querySelector('img')?.getAttribute('src')===card.querySelector('img')?.getAttribute('src');
+                const boundHere=bound?.message===message&&bound.text===message.mes&&bound.controls.length===controls.length&&bound.controls.every(n=>old.contains(n));
+                const sameImage=old.querySelector('img')?.dataset.miaoOriginalUrl===card.querySelector('img')?.dataset.miaoOriginalUrl;
                 const sameVersion=old.querySelector('.miao-version-count')?.textContent===card.querySelector('.miao-version-count')?.textContent;
                 if(old.dataset.status!==card.dataset.status||old.dataset.miaoKey!==card.dataset.miaoKey||!boundHere||!sameImage||!sameVersion){
                     if(old.querySelector('img')&&!old.querySelector('.miao-image-tools')?.hidden&&card.querySelector('img'))card.querySelector('.miao-image-tools').hidden=false;
@@ -734,10 +761,10 @@ async function testImage() {
     try{
     const request=buildRequest(settings.profiles[settings.active],'1girl, adult woman, white dress, flower garden, sunlight',[],{fixedSize:true});
     request.vibes=selectVibes(settings.profiles[settings.active],settings.vibeLibrary);
-    const folder=validateFolder(settings.folder),scope={...generationOptions(settings)};
+    const storage=storageSnapshot(),profile=structuredClone(settings.profiles[settings.active]),scope=generationOptions(settings);
     const url=await enqueue(async()=>{
         const data=await requestImage(request,scope);
-        return saveGeneratedImage(data,folder,`test-${Date.now()}-${randomId()}`);
+        return saveGeneratedImage(data,storage,`test-${Date.now()}-${randomId()}`,{request,profile,profileName:profile.name,kind:"test",tagPrompt:"1girl, adult woman, white dress, flower garden, sunlight"});
     });
     await openImage(url);
     }catch(error){generationError(error);}
@@ -751,12 +778,7 @@ async function saveCapture(start,end) {
     await ctx().saveChat();renderAll();
 }
 async function downloadImage(url,name='miao-image.png') {
-    const format=settings.exportFormat;
-    const file=await inStage('image-export',()=>imagePresentation.file({url,name},format));return saveFile(file.blob,file.name);
-}
-async function saveDownload(blob,name,format=settings.exportFormat){
-    ({blob,name}=await inStage('image-export',()=>prepareImageExport(blob,name,format)));
-    return saveFile(blob,name);
+    const file=await imagePresentation.file({url,name});return saveFile(file.blob,file.name);
 }
 async function saveFile(blob,name){
     if(isTT()&&typeof hostUtils.download==='function')return hostUtils.download(blob,name,blob.type,{throwOnFailure:true});
@@ -767,7 +789,7 @@ async function exportPromptFile(profile){
     // Snapshot before reading the image so edits during export cannot mix two configurations.
     const bundle=Array.isArray(profile),snapshots=structuredClone(bundle?profile:[profile]),items=[];
     if(!snapshots.length||snapshots.length>100)throw Error('配置包需包含 1～100 个串');
-    for(const snapshot of snapshots){const preview=await exportPreview(snapshot.preview?.url);items.push(promptFileData(snapshot,preview));}
+    for(const snapshot of snapshots){const preview=await exportPreview(snapshot.preview?.url,{getBlob:imageStorage.getBlob});items.push(promptFileData(snapshot,preview));}
     const data=bundle?promptBundleData(items):items[0],blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),name=bundle?`喵喵NAI-配置包-${items.length}串.json`:promptFilename(data.name);
     if(blob.size>(bundle?PROMPT_BUNDLE_LIMIT:PROMPT_FILE_LIMIT))throw Error(bundle?'配置包不能超过 20 MB':'NAI 串文件不能超过 1 MB');
     return prepareFileDownload(blob,name);
@@ -786,12 +808,11 @@ function prepareFileDownload(blob,name){
     return result;
 }
 async function downloadImages(images){
-    const format=settings.exportFormat;
     const ios=window.__TAURITAVERN_HOST__?.platform==='ios'||/iPad|iPhone|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
-    if(ios&&images.length>1)return showImageBatchExport({parent:settingsPopup.dlg,images,prepareFile:image=>imagePresentation.file(image,format),saveFile,makeZip:async files=>{
-        if(!globalThis.JSZip)await import('/lib/jszip.min.js');const zip=new JSZip();for(const file of files)zip.file(file.name,file.blob);return zip.generateAsync({type:'blob',compression:'STORE'});
+    if(ios&&images.length>1)return showImageBatchExport({parent:settingsPopup.dlg,images,prepareFile:image=>imagePresentation.file(image),saveFile,makeZip:async files=>{
+        if(!globalThis.JSZip)await import('/lib/jszip.min.js');const zip=new JSZip();for(const file of files){let name=file.name,n=1;while(zip.file(name))name=file.name.replace(/(\.[^.]+)$/,`-${++n}$1`);zip.file(name,file.blob);}return zip.generateAsync({type:'blob',compression:'STORE'});
     }});
-    await downloadImageSelection(images,{saveBlob:(blob,name)=>saveDownload(blob,name,format)});
+    return downloadImageSelection(images,{getFile:imagePresentation.file,saveBlob:saveFile});
 }
 function imageRecord(url){
     const path=value=>{try{return localImagePath(value);}catch{return value;}};
@@ -806,11 +827,12 @@ async function showImageParameters(item,image,parent){
     let complete;
     bindButtonPress(copy,async()=>{try{await navigator.clipboard.writeText(complete);status.textContent='已复制';}catch{status.textContent='复制失败，可长按或选中提示词复制';}});
     try{
-        const response=await checkedFetch('image-download',item.url),blob=await response.blob();
-        let metadata;try{metadata=await readGenerationMetadata(blob);}catch(error){metadata={error:error.message};}
+        const stored=await imageStorage.getMetadata(item.url);
+        let metadata=stored?.parsed;
+        if(!metadata)try{metadata=await readGenerationMetadata(await imageStorage.getBlob(item.url));}catch(error){metadata={error:error.message};}
         if(!box.isConnected)return;
         metadata.width??=image.naturalWidth;metadata.height??=image.naturalHeight;
-        const info=generationInfo(metadata,imageRecord(item.url)),p=info.parameters,grid=el('dl',undefined,'miao-parameter-grid');scroll.append(grid);
+        const info=generationInfo(metadata,stored?.record??imageRecord(item.url)),p=info.parameters,grid=el('dl',undefined,'miao-parameter-grid');scroll.append(grid);
         const value=(key,label,data)=>{if(data===undefined||data===null)return;const row=el('div'),output=el('dd',typeof data==='boolean'?(data?'开启':'关闭'):String(data));output.dataset.field=key;row.append(el('dt',label),output);grid.append(row);};
         value('profile','配置',info.profileName);value('model','模型',info.model);if(info.width&&info.height)value('size','尺寸',`${info.width} × ${info.height}`);
         for(const [key,label,data] of [['steps','步数',p.steps],['scale','Guidance',p.scale],['seed','种子',p.seed],['sampler','采样器',p.sampler],['schedule','噪声表',p.noise_schedule??p.scheduler],['imageLayout','构图来源',p.imageLayout?({model:'AI 选择',fallback:'缺失／无效标记回退',history:'历史画幅',manual:'单图指定',fixed:'固定尺寸'}[p.imageLayout.source]??p.imageLayout.source):undefined],['cfg_rescale','CFG Rescale',p.cfg_rescale],['sm','SMEA',p.sm],['sm_dyn','SMEA Dyn',p.sm_dyn]])value(key,label,data);
@@ -819,7 +841,7 @@ async function showImageParameters(item,image,parent){
         info.characters.forEach((character,index)=>{prompt(`角色 ${index+1} · 正面`,character.positive,`character-${index}-positive`);if(character.negative)prompt(`角色 ${index+1} · 负面`,character.negative,`character-${index}-negative`);if(character.centers)prompt(`角色 ${index+1} · 位置`,JSON.stringify(character.centers),`character-${index}-centers`);});
         if(info.source)prompt('模型来源',info.source,'source');
         const extra=el('details',undefined,'miao-parameter-extra');extra.append(el('summary','其他生成参数'));scroll.append(extra);
-        extra.addEventListener('toggle',()=>{if(!extra.open||extra.querySelector('pre'))return;const omit=new Set(['prompt','uc','negative_prompt','v4_prompt','v4_negative_prompt','model','width','height','steps','scale','seed','sampler','noise_schedule','scheduler']);extra.append(el('pre',JSON.stringify({parameters:Object.fromEntries(Object.entries(p).filter(([key])=>!omit.has(key))),metadata:info.metadata},null,2)));});
+        extra.addEventListener('toggle',()=>{if(!extra.open||extra.querySelector('pre'))return;const omit=new Set(['prompt','uc','negative_prompt','v4_prompt','v4_negative_prompt','model','width','height','steps','scale','seed','sampler','noise_schedule','scheduler']);extra.append(el('pre',JSON.stringify({parameters:Object.fromEntries(Object.entries(p).filter(([key])=>!omit.has(key))),metadata:info.metadata,record:stored?.record},null,2)));});
         complete=JSON.stringify({profileId:info.profileId,profileName:info.profileName,model:info.modelId||info.model,source:info.source,width:info.width,height:info.height,prompt:info.prompt,uc:info.negative,...p},null,2);copy.disabled=false;
         status.textContent=metadata.error?'原图元数据读取失败，已显示现有生成记录':!info.prompt&&!info.negative?'图片未包含可识别的提示词信息':'';
     }catch(error){status.textContent='原图读取失败：'+error.message;}
@@ -844,7 +866,7 @@ async function openImage(url,name,gallery,options={}) {
         parameters.disabled=regenerate.disabled=busy;regenerate.textContent=regenerating?'生成中…':'重新生成';
         previous.disabled=busy||index===0;next.disabled=busy||index===items.length-1;
         navigation.hidden=items.length<2;
-        try{imageArchiveLocation(items[index].url,location.href);remove.disabled=busy;}catch{remove.disabled=true;}
+        try{if(!browserRef(items[index].url))imageArchiveLocation(items[index].url,location.href);remove.disabled=busy;}catch{remove.disabled=true;}
     };
     const paint=()=>{
         dispose();image.alt=items[index].name||'图片预览';bindImage(image,items[index].url);
@@ -862,8 +884,8 @@ async function openImage(url,name,gallery,options={}) {
     bindButtonPress(remove,guard(async()=>{
         if(deleting||regenerating)return;deleting=true;updateButtons();
         try{
-            const item=items[index],file=imageArchiveLocation(item.url,window.location.href);
-            if(!await deleteImages(file.folder,[file.name],{parent:dialog}))return;
+            const item=items[index],file=await storedLocation(item.url);
+            if(!await deleteImages(file.folder,[item.url],{parent:dialog}))return;
             if(!view.isConnected)return;
             items.splice(items.indexOf(item),1);if(!items.length){close();return;}index=Math.min(index,items.length-1);paint();
         }finally{
@@ -953,11 +975,13 @@ function changeFolder(value) {
     if(!settings.folders.includes(settings.folder))settings.folders.push(settings.folder);
     save();
 }
+const canonicalRef=url=>browserRef(url)?url:localImagePath(url);
 function sceneFromImage(url){
-    for(const message of ctx().chat)for(const {slot,record} of swipeImageRecords(message))for(const version of imageVersions(record))if(version.url&&localImagePath(version.url)===localImagePath(url))return version.tagPrompt??slot.replace(/^(?:body:)?\d+:/,'');
+    for(const message of ctx().chat)for(const {slot,record} of swipeImageRecords(message))for(const version of imageVersions(record))if(version.url&&canonicalRef(version.url)===canonicalRef(url))return version.tagPrompt??slot.replace(/^(?:body:)?\d+:/,'');
     return '';
 }
-function draftFromImage(url,scenePrompt=sceneFromImage(url),profileName){
+async function readImageScene(url){return (await imageStorage.getMetadata(url))?.record?.tagPrompt??sceneFromImage(url);}
+function draftFromImage(url,scenePrompt,profileName){
     return {name:profileName?`${profileName} · 场景收藏`:'场景收藏',positive:scenePrompt,images:[url]};
 }
 const favoriteUploads=new WeakMap();
@@ -970,12 +994,8 @@ async function saveFavorite(draft,files=[],{silent=false}={}){
     for(const file of files){
         let url=favoriteUploads.get(file);
         if(!url){
-            // Decode before storing so a corrupt upload cannot become a saved example.
-            await makeThumbnail(file);
-            const extension={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[file.type];
-            const data=await blobBase64(file);url=await inStage('image-save',()=>saveBase64AsFile(data,FAVORITE_FOLDER,`favorite-${Date.now()}-${randomId()}`,extension));
+            url=await imageStorage.save(file,{...storageSnapshot(),folder:FAVORITE_FOLDER},`favorite-${Date.now()}-${randomId()}`,{kind:'favorite'},true);
             favoriteUploads.set(file,url);
-            try{await thumbnails.ensure(url,file);}catch{notices.warning('例图已保存，缩略图未生成，可在图片页重试','喵喵文生图');}
         }
         images.push(url);
     }
@@ -989,12 +1009,12 @@ async function generateFavorite(item,profileId){
     const profile=settings.profiles.find(profile=>profile.id===profileId);if(!profile)throw Error('配置已删除，请重新选择');
     if(bindingReferences(favorite.positive).length)throw Error('收藏生图不支持绑定 ID，请在聊天内使用绑定快照，或将收藏改为完整人物 Tag');
     const request=buildRequest(structuredClone(profile),favorite.positive);request.vibes=selectVibes(profile,settings.vibeLibrary);
-    const scope={folder:validateFolder(settings.folder),...generationOptions(settings)},id=favorite.id,scene=favorite.positive;
+    const snapshot=structuredClone(profile),scope={storage:storageSnapshot(),...generationOptions(settings)},id=favorite.id,scene=favorite.positive;
     const valid=()=>{if(!favoritesEnabled(settings))throw Error('收藏功能已关闭，取消等待中的收藏生图');const current=favorites.list().find(item=>item.id===id);if(!current||current.positive!==scene)throw Error('收藏已删除或场景词已修改，取消本次生图');if(current.images.length>=FAVORITE_IMAGE_LIMIT)throw Error('收藏例图已满，请先移除部分例图');return true;};
     notices.info(`已加入生图队列 · ${profile.name}`,'喵喵文生图');
     return enqueue(async()=>{
         valid();const data=await requestImage(request,scope,valid);
-        const url=await saveGeneratedImage(data,scope.folder,`miao-${Date.now()}-${randomId()}`);
+        const url=await saveGeneratedImage(data,scope.storage,`favorite-${Date.now()}-${randomId()}`,{request,profile:snapshot,profileName:snapshot.name,tagPrompt:scene,kind:"favorite"});
         const current=favorites.list().find(item=>item.id===id);
         if(!current||current.positive!==scene){notices.info('收藏已删除或场景词已修改，原图仍保存在图片目录','喵喵文生图');return url;}
         try{if(await favorites.addImage(id,url))notices.success('生成完成，已加入这条收藏的例图','喵喵文生图');else notices.info('收藏已删除，原图仍保存在图片目录','喵喵文生图');}
@@ -1002,17 +1022,18 @@ async function generateFavorite(item,profileId){
         return url;
     });
 }
-async function buildThumbnails(folder,onProgress=()=>{}){
-    const urls=[...new Set([...(await listImages(folder)).map(image=>image.url),...settings.profiles.map(profile=>profile.preview?.url).filter(Boolean),...favorites.list().flatMap(item=>item.images)])];
-    let done=0,failed=0;onProgress(done,urls.length);
-    for(const url of urls){try{await thumbnails.ensure(url);}catch{failed++;}onProgress(++done,urls.length);}
-    return {total:urls.length,failed};
+async function buildThumbnails(images){
+    const urls=new Set([...images.map(image=>image.url),...settings.profiles.map(profile=>profile.preview?.url).filter(Boolean),...favorites.list().flatMap(item=>item.images)]);
+    let failed=0;
+    for(const url of urls){try{if(!browserRef(url))await folderStorage.rebuildThumbnail(url);}catch{failed++;}}
+    return failed;
 }
 async function imageAPI(endpoint,body) {
     const res=await checkedFetch(endpoint==='delete'?'image-delete':'image-list','/api/images/'+endpoint,{method:'POST',headers:ctx().getRequestHeaders(),body:JSON.stringify(body)},{fetchImpl:hostFetch});
     return res;
 }
-async function listImages(folder) {
+const listImages=(folder,source)=>imageStorage.list(folder,source);
+async function listFolderImages(folder) {
     folder=validateArchivePath(folder);
     indexChatImages();
     const names=folder.includes('/')?[]:await (await imageAPI('list',{folder,sortField:'date',sortOrder:'desc'})).json();
@@ -1027,7 +1048,8 @@ function indexChatImages(){
 }
 async function deleteImages(folder,names,{parent}={}) {
     folder=validateArchivePath(folder);
-    const allowed=new Map((await listImages(folder)).map(item=>[item.name,item]));
+    const allowed=new Map((await listImages(folder,names.every(browserRef)?"browser":names.some(browserRef)?"all":"folder")).map(item=>[canonicalRef(item.url),item]));
+    names=names.map(canonicalRef);
     if(!names.length)return;
     if(names.some(name=>!allowed.has(name)))throw new Error('清理列表已变化，请刷新后重试');
     const protectedCount=names.filter(name=>favorites.protects(allowed.get(name).url)).length;
@@ -1043,17 +1065,16 @@ async function deleteImages(folder,names,{parent}={}) {
     const removed=[];let failure;
     for(const name of names) {
         if(favorites.protects(allowed.get(name).url))continue;
-        try {await imageAPI('delete',{path:`user/images/${allowed.get(name).folder}/${name}`});removed.push(name);}
+        try {await imageStorage.remove(allowed.get(name).url);removed.push(name);}
         catch(error){failure=error;break;}
     }
-    const paths=removed.map(name=>`user/images/${allowed.get(name).folder}/${name}`);let changed=false;
-    for(const name of removed)delete settings.imageArchive[archiveImageURL(allowed.get(name).folder,name)];if(removed.length)save();
+    const paths=removed.map(name=>allowed.get(name).url);let changed=false;
+    for(const name of removed)delete settings.imageArchive[allowed.get(name).url];if(removed.length)save();
     for(const message of ctx().chat)for(const {swipe,slot,record} of swipeImageRecords(message)) {
         if(markImageVersionsDeleted(record,paths)){changed=true;writeSwipeImage(message,swipe,slot,record);}
     }
-    for(const p of settings.profiles)if(p.preview?.url){try{const loc=imageArchiveLocation(p.preview.url,location.href);if(paths.includes(`user/images/${loc.folder}/${loc.name}`)){delete p.preview;save();settingsHost?.dispatchEvent(new Event('miao-profile-previews'));}}catch{}}
+    for(const p of settings.profiles)if(p.preview?.url){try{if(removed.includes(canonicalRef(p.preview.url))){delete p.preview;save();settingsHost?.dispatchEvent(new Event('miao-profile-previews'));}}catch{}}
     if(changed)await ctx().saveChat();renderAll();
-    for(const name of removed){try{await imageAPI('delete',{path:await imagePresentation.forget(allowed.get(name).url)});}catch{}}
     if(removed.length)notices.success(`已清理 ${removed.length} 张图片`);
     if(failure)throw failure;
     return true;
@@ -1065,16 +1086,17 @@ async function openSettings(initialTab,initialFavorite,initialPage) {
     let closeRequest=null,approved=false,shellDispose=()=>{},popupHost;
     const canClose=async()=>{if(approved)return true;if(pendingSettingsConfirm){pendingSettingsConfirm(false);return false;}if(!await panel.guardLeave())return false;approved=true;panel.dispose();return true;};
     const requestClose=()=>{if(closeRequest)return closeRequest;closeRequest=(async()=>{try{if(!await canClose())return false;if(popupHost?.completeAffirmative)await popupHost.completeAffirmative();else popupHost?.dlg.close();return true;}catch(error){approved=false;errorPopup(error);return false;}})().finally(()=>{closeRequest=null;});return closeRequest;};
-    const panel=createSettingsPanel({characterBindings,settings,save,persistSettings,initialTab,initialFavorite,favorites,saveFavorite,generateFavorite,sceneFromImage,
+    const panel=createSettingsPanel({characterBindings,settings,save,persistSettings,initialTab,initialFavorite,favorites,saveFavorite,generateFavorite,sceneFromImage:readImageScene,
         confirmCustomVibeOrigin:({generationOrigin,encodeOrigin})=>confirmSettings(`在线编码将使用同一个 API Key。生图站点：${generationOrigin}\n编码站点：${encodeOrigin}\n只有在你信任该编码站点时才继续保存。`,'确认跨站点 Vibe 编码',{confirmLabel:'确认并保存'}),
         removeFavorite:async id=>{if(!await confirmSettings('删除这条收藏？图片文件会保留。','删除收藏'))return false;await favorites.remove(id);return true;},
-        collectImage:url=>openSettings('favorites',draftFromImage(url)),buildThumbnails,
+        cleanLegacyCopies:async folder=>{if(await confirmSettings("仅清理与此目录原图匹配的旧 JPG 副本？","清理旧 JPG 缓存")){const originals=await listImages(folder,"folder");const count=await folderStorage.cleanLegacyCopies(originals.map(i=>i.url));notices.info(`已清理 ${count} 个旧 JPG 副本`);}},
+        collectImage:async url=>openSettings('favorites',draftFromImage(url,await readImageScene(url))),buildThumbnails,
         theme:resolvedTheme,onTheme:applyTheme,onError:errorPopup,
         confirmDeleteProfiles:profiles=>{const question=el('div'),list=el('ul',undefined,'miao-delete-profile-list');question.append(el('p',`删除选中的 ${profiles.length} 个串？`));for(const profile of profiles)list.append(el('li',profile.name));question.append(list,el('p','只移除配置，保留已保存的例图文件和聊天图片。'));return confirmSettings(question,`删除 ${profiles.length} 个串`);},
-        refreshProfilePreview:(profile,options)=>profilePreviews.refresh(profile,{...options,scope:{folder:validateFolder(settings.folder),...generationOptions(settings)}}),getPreviewState:profile=>profilePreviews.state(profile),
+        refreshProfilePreview:(profile,options)=>profilePreviews.refresh(profile,{...options,scope:{storage:storageSnapshot(),...generationOptions(settings)}}),getPreviewState:profile=>profilePreviews.state(profile),
         exportPromptFile,restorePromptPreview:async(preview,profile)=>{
             const data=await previewPNG(preview);ensureProfileIds([profile]);
-            const url=await saveGeneratedImage(data,validateFolder(settings.folder),`sample-${Date.now()}-${randomId()}`);
+            const url=await saveGeneratedImage(data,storageSnapshot(),`sample-${Date.now()}-${randomId()}`,{kind:"sample",profileName:profile.name});
             return {url,signature:sampleSignature(profile,settings.vibeLibrary,settings.samplePrompt),created:Date.now()};
         },
         onChange:async reason=>{
@@ -1082,7 +1104,7 @@ async function openSettings(initialTab,initialFavorite,initialPage) {
         },
         saveKey:async(input,{notify=true}={})=>{await saveCurrentKey({input,vault:directVault,settings,writeServerKey:key=>writeSecret(SECRET_KEYS.NOVEL,key),fingerprint:fingerprintKey,save});await persistSettings({key:'official-credentials',select:s=>({keyHash:s.keyHash,rememberDirectKey:s.rememberDirectKey})});if(notify)notices.success(settings.rememberDirectKey?'NAI Key 已保存到酒馆和当前设备，刷新后可继续使用':'NAI Key 已保存，直连 Key 仅在当前页面暂存');},
         saveCustomConnection:async(values,{notify=true}={})=>{if(getCurrentUserHandle()!==directUser)throw Error('酒馆用户已切换，请刷新页面后重试');await saveCustomConnection({settings,vault:customVault,...values,fingerprint:fingerprintKey,save});await persistSettings({key:'custom-connection',select:s=>connectionSnapshot(s)});if(notify)notices.success('自定义连接已保存');},
-        savePromptConfig,reloadPromptConfig,savePanelSettingsPatch,testImage,installDefaults,installRegex,readResourceMacros,saveResourceMacros,listImages,deleteImages,changeFolder,saveCapture,queueStatus,openImage,downloadImages,bindImage,onExportFormatChange:()=>imagePresentation.refresh(),
+        savePromptConfig,reloadPromptConfig,savePanelSettingsPatch,testImage,installDefaults,installRegex,readResourceMacros,saveResourceMacros,listImages,deleteImages,changeFolder,saveCapture,queueStatus,openImage,downloadImages,bindImage,imageStorage,
         chooseFloatingIcon:selected=>showFloatingIconPicker({parent:settingsPopup.dlg,selected}),
         checkUpdate:force=>updater.check(force),installUpdate:()=>updater.install(),refreshPage:()=>location.reload(),
         listVibes:()=>direct.list(),getVibePreview:(id,options)=>direct.preview(id,options),findVibeEncoding:input=>direct.findEncoding(input),getVibeSaveState:()=>direct.pending(),retryVibeSave:()=>direct.retry(),importVibeFiles,exportVibeFiles,
@@ -1181,21 +1203,22 @@ async function init() {
         document.querySelectorAll('.miao-image-tools').forEach(tools=>{if(tools.closest('.miao-image-card')?.querySelector('img'))tools.hidden=true;});
         document.querySelectorAll('.miao-image-card').forEach(card=>card._cancelGesture?.());
     });
-    for(const name of ['CHAT_LOADED','MORE_MESSAGES_LOADED','USER_MESSAGE_RENDERED','MESSAGE_RECEIVED','CHARACTER_MESSAGE_RENDERED','MESSAGE_UPDATED','MESSAGE_SWIPED','MESSAGE_EDITED'])if(c.eventTypes[name])c.eventSource.on(c.eventTypes[name],messageId=>{
+    for(const name of ['CHAT_LOADED','MORE_MESSAGES_LOADED','USER_MESSAGE_RENDERED','MESSAGE_RECEIVED','CHARACTER_MESSAGE_RENDERED','MESSAGE_UPDATED','MESSAGE_SWIPED','MESSAGE_EDITED','MESSAGE_DELETED'])if(c.eventTypes[name])c.eventSource.on(c.eventTypes[name],messageId=>{
         // Final rendering and swipe navigation must release any stale stream lock.
         if(name==='MESSAGE_SWIPED'||name==='CHARACTER_MESSAGE_RENDERED'&&Number(messageId)===ctx().chat.length-1){streamActive=false;generationChat=null;}
         if(name==='CHARACTER_MESSAGE_RENDERED'&&Number(messageId)===ctx().chat.length-1){const session=autoSession;void autoLatest().finally(()=>{if(autoSession===session&&!generationChat)autoSession=null;});}
         if(['MESSAGE_RECEIVED','CHARACTER_MESSAGE_RENDERED'].includes(name)&&autoSession){const message=ctx().chat[Number(messageId)];if(message&&!message.is_user&&message===latestImageMessage(ctx().chat)){message.extra??={};message.extra.miao_capture_by_swipe??={};if(name==='MESSAGE_RECEIVED')message.extra.miao_capture_by_swipe[message.swipe_id??0]=autoSession.capture;else message.extra.miao_capture_by_swipe[message.swipe_id??0]??=autoSession.capture;}}
+        if(['MESSAGE_UPDATED','MESSAGE_EDITED','MESSAGE_DELETED'].includes(name))for(const task of running)taskTarget(task,true);
         scheduleRender(false);
     });
     if(c.eventTypes.MESSAGE_SWIPE_DELETED)c.eventSource.on(c.eventTypes.MESSAGE_SWIPE_DELETED,async({messageId,swipeId})=>{
         const message=ctx().chat[messageId];if(!message)return;
-        for(const task of running.values())if(liveMessage(task.message,task)===message&&task.swipe>=swipeId)task.cancelled=true;
+        for(const task of running)if(liveMessage(task.message,task.messageId)===message&&task.swipe>=swipeId)task.cancelled=true;
         if(message[SNAPSHOTS_KEY]){const shifted={};for(const [key,ref] of Object.entries(message[SNAPSHOTS_KEY])){const parts=JSON.parse(key);if(parts[0]===swipeId)continue;if(parts[0]>swipeId)parts[0]--;shifted[JSON.stringify(parts)]=ref;}message[SNAPSHOTS_KEY]=shifted;}
         const protocols=message.extra?.miao_capture_by_swipe;if(protocols){message.extra.miao_capture_by_swipe=Object.fromEntries(Object.entries(protocols).filter(([key])=>Number(key)!==swipeId).map(([key,value])=>[Number(key)>swipeId?Number(key)-1:key,value]));}
         removeSwipeImages(message,swipeId);await ctx().saveChat();scheduleRender(false);
     });
-    c.eventSource.on(c.eventTypes.CHAT_CHANGED,()=>{streamActive=false;generationChat=null;autoSession=null;scheduleRender(false);setTimeout(()=>guard(indexChatImages)(),0);});
+    c.eventSource.on(c.eventTypes.CHAT_CHANGED,()=>{for(const task of running)task.cancelled=true;streamActive=false;generationChat=null;autoSession=null;scheduleRender(false);setTimeout(()=>guard(indexChatImages)(),0);});
     for(const name of ['CHAT_LOADED','MORE_MESSAGES_LOADED'])if(c.eventTypes[name])c.eventSource.on(c.eventTypes[name],()=>setTimeout(()=>guard(indexChatImages)(),0));
     c.eventSource.on(c.eventTypes.GENERATION_STARTED,(type,options,dryRun)=>{
         // Quiet prompts and prompt previews do not render a chat reply and may

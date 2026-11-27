@@ -13,6 +13,7 @@ export async function showImageBatchExport({parent,images,prepareFile,saveFile,m
         catch(error){if(root.isConnected)status.textContent=error.name==='AbortError'?'已取消保存':'保存失败：'+error.message;}
         finally{busy=false;for(const b of root.querySelectorAll('button'))b.disabled=false;}
     });return control;};
+    const urls=[];
     (async()=>{
         const prepared=[];
         for(const image of images){if(!root.isConnected)return;const item=await prepareFile(image);if(!root.isConnected)return;prepared.push(item);status.textContent=`正在准备图片 ${prepared.length} / ${images.length}…`;}
@@ -22,7 +23,7 @@ export async function showImageBatchExport({parent,images,prepareFile,saveFile,m
         const zip=await makeZip(prepared);if(!root.isConnected)return;
         button(actions,`下载 ZIP（${files.length} 张）`,()=>saveFile(zip,`miao-images-${files.length}.zip`));
         status.textContent=share?'一次分享全部图片，或下载 ZIP；也可以逐张保存。':'当前系统不支持多图分享，可下载 ZIP 或逐张保存。';
-        for(const item of prepared){const row=make('article'),image=make('img'),name=make('span',item.name);image.src=item.url;image.alt=item.name;image.loading='lazy';row.append(image,name);button(row,'保存图片',()=>saveFile(item.blob,item.name));list.append(row);}
+        for(const item of prepared){const row=make('article'),image=make('img'),name=make('span',item.name);image.src=URL.createObjectURL(item.blob);urls.push(image.src);image.alt=item.name;image.loading='lazy';row.append(image,name);button(row,'保存图片',()=>saveFile(item.blob,item.name));list.append(row);}
     })().catch(error=>{if(root.isConnected)status.textContent='图片准备失败：'+error.message;});
-    await popup;
+    try{await popup;}finally{for(const url of urls)URL.revokeObjectURL(url);}
 }

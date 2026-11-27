@@ -16,12 +16,13 @@ async function thumbnail(blob,type){
         return {mime:type,data};
     }finally{image.close?.();canvas.width=canvas.height=0;}
 }
-export async function exportPreview(url,{origin=location.href,fetchImpl=fetch}={}){
+export async function exportPreview(url,{origin=location.href,fetchImpl=fetch,getBlob}={}){
     if(!url)return;
-    const {folder,name}=imageArchiveLocation(url,origin);
+    async function legacyBlob(){const {folder,name}=imageArchiveLocation(url,origin);
     const response=await hostFetch(archiveImageURL(folder,name),{}, {fetchImpl});
     if(!response.ok)throw Error('无法读取例图，请刷新例图后重试');
-    const blob=await response.blob();if(blob.size>8*1024*1024||!['image/png','image/jpeg','image/webp'].includes(blob.type.split(';')[0]))throw Error('例图格式无效或过大');
+    return response.blob();}
+    const blob=getBlob?await getBlob(url):await legacyBlob();if(blob.size>8*1024*1024||!['image/png','image/jpeg','image/webp'].includes(blob.type.split(';')[0]))throw Error('例图格式无效或过大');
     // Re-encode to omit original metadata and avoid exporting a machine-local image URL.
     return thumbnail(blob,'image/jpeg');
 }

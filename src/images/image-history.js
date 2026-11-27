@@ -19,7 +19,7 @@ export function selectImageVersion(record,offset){
     Object.assign(record,{versions,selected,url:item.url,request:item.request,tagPrompt:item.tagPrompt,profileName:item.profileName,profileId:item.profileId,archive:item.archive,created:item.created,deleted:false});
     return item;
 }
-const imagePath=url=>{try{return decodeURIComponent(new URL(url,'https://miao.local').pathname).replace(/^\//,'');}catch{return String(url).replace(/^\//,'');}};
+const imagePath=url=>{if(String(url).startsWith("miao-local://"))return url;try{return decodeURIComponent(new URL(url,'https://miao.local').pathname).replace(/^\//,'');}catch{return String(url).replace(/^\//,'');}};
 export function markImageVersionsDeleted(record,urls){
     const paths=new Set(urls.map(imagePath)),versions=imageVersions(record);
     let changed=false;

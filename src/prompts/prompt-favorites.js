@@ -1,5 +1,6 @@
 import {randomId} from '../platform/browser-crypto.js';
-import {localImagePath} from '../images/image-thumbnails.js';
+import {browserRef} from '../images/image-storage.js';
+import {localImagePath as folderPath} from '../images/image-thumbnails.js';
 
 export const FAVORITE_FOLDER='miao-nai-favorites';
 export const FAVORITE_IMAGE_LIMIT=8;
@@ -29,3 +30,5 @@ export function createFavorites({settings,persist,base=()=>location.href}){
         protects:url=>protectedFavoriteImages(settings.promptFavorites,base()).has(localImagePath(url,base())),
     };
 }
+
+function localImagePath(url,base){return browserRef(url)?url:folderPath(url,base);}

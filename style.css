@@ -2270,7 +2270,6 @@ img[data-miao-export-state=loading] {visibility: hidden;}
 .miao-batch-export-list img {width: 64px; height: 64px; object-fit: contain; border-radius: 4px;}
 .miao-batch-export-list span {font-size: 12px; overflow-wrap: anywhere;}
 .miao-batch-export .miao-button {min-height: 44px;}
-.miao-image-viewer:has(>img[data-miao-export-state=loading])::before {content: '正在准备 JPG…'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--mi-muted); font-size: 14px; pointer-events: none;}
 
 
 .miao-prompt-switch{grid-column:2}

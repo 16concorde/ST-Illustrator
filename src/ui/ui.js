@@ -24,12 +24,13 @@ import {onlineEncodingAvailable,resolveCustomEndpoints} from '../novelai/nai-con
 const models=[['nai-diffusion-5-full','V5 Full'],['nai-diffusion-5-curated','V5 Curated'],['nai-diffusion-4-5-full','V4.5 Full'],['nai-diffusion-4-5-curated','V4.5 Curated'],['nai-diffusion-4-full','V4 Full'],['nai-diffusion-4-curated-preview','V4 Curated'],['nai-diffusion-3','V3 Anime'],['nai-diffusion-furry-3','V3 Furry']];
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const panelMemory=new WeakMap();
-export function createSettingsPanel({characterBindings,settings:runtimeSettings,savePanelSettingsPatch,confirmDeleteProfiles,confirmCustomVibeOrigin,exportPromptFile,restorePromptPreview,refreshProfilePreview,getPreviewState,initialTab,initialFavorite,favorites,saveFavorite,removeFavorite,generateFavorite,sceneFromImage,collectImage,buildThumbnails,theme,onTheme,onChange:changed,onError,saveKey,saveCustomConnection,testImage,installRegex,readResourceMacros,saveResourceMacros,savePromptConfig,reloadPromptConfig,listImages,deleteImages,changeFolder,saveCapture,queueStatus,openImage,downloadImages,bindImage,onExportFormatChange,chooseFloatingIcon,checkUpdate,installUpdate,refreshPage,listVibes,getVibePreview,findVibeEncoding,getVibeSaveState,retryVibeSave,importVibeFiles,exportVibeFiles,encodeVibe,deleteVibe,renameVibe,directKeyStatus,clearDirectKey,setRememberDirectKey,closeSettings}) {
+export function createSettingsPanel({characterBindings,settings:runtimeSettings,savePanelSettingsPatch,confirmDeleteProfiles,confirmCustomVibeOrigin,exportPromptFile,restorePromptPreview,refreshProfilePreview,getPreviewState,initialTab,initialFavorite,favorites,saveFavorite,removeFavorite,generateFavorite,sceneFromImage,collectImage,cleanLegacyCopies,buildThumbnails,theme,onTheme,onChange:changed,onError,saveKey,saveCustomConnection,testImage,installRegex,readResourceMacros,saveResourceMacros,savePromptConfig,reloadPromptConfig,listImages,deleteImages,changeFolder,saveCapture,queueStatus,openImage,downloadImages,bindImage,imageStorage,chooseFloatingIcon,checkUpdate,installUpdate,refreshPage,listVibes,getVibePreview,findVibeEncoding,getVibeSaveState,retryVibeSave,importVibeFiles,exportVibeFiles,encodeVibe,deleteVibe,renameVibe,directKeyStatus,clearDirectKey,setRememberDirectKey,closeSettings}) {
     const memory=panelMemory.get(runtimeSettings)||{galleryTop:0};panelMemory.set(runtimeSettings,memory);memory.promptExpanded??=new Set();
     const root=node('section',undefined,'miao-settings');root.id='miao-nai-settings';
     const panelSession=createSettingsPanelSession({settings:runtimeSettings,persist:savePanelSettingsPatch,onState:({error})=>{const text=error?.message||'',failed=!!error;const status=root.querySelector('.miao-panel-save-status');if(status){status.textContent=text;status.hidden=!text;root.querySelector('.miao-panel-save-retry').hidden=!failed;const resolve=root.querySelector('.miao-panel-save-resolve');if(resolve)resolve.hidden=!panelSession.canResolveConflict();}}});
     const settings=panelSession.view,save=()=>{ensureProfileIds(settings.profiles);return panelSession.request();},persistSettings=async()=>{ensureProfileIds(settings.profiles);await panelSession.request();await panelSession.flush();},onChange=(...args)=>{void panelSession.flush().then(()=>changed(...args)).catch(()=>{});};
     let fieldsLifecycle=[],renderRequest=0;
+    const displayName=node('h2','扩展设置'),authorLabel=node('span','','miao-credit');
     const versionLabel=node('span','版本读取中…','miao-version');
     let activeTab=initialTab||(matchMedia('(max-width:680px)').matches?'overview':'generation'),fieldId=0,promptTab='positive',selectedVibeId=null,samplePromptDraft=memory.samplePromptDraft,sortingProfiles=false;
     const safe=fn=>async()=>{try{await fn();}catch(e){onError(e);}};
@@ -54,11 +55,13 @@ export function createSettingsPanel({characterBindings,settings:runtimeSettings,
         });
     }
     async function checkLatest(force=false){updateBusy=true;paintUpdate();try{updateData=await checkUpdate(force);}catch(error){updateError=error.message;}finally{updateBusy=false;paintUpdate();}}
-    async function readVersion(){
+    async function readManifest(){
         try{
             const response=await fetch(new URL('../../manifest.json',import.meta.url),{cache:'no-store'});
             if(!response.ok)throw Error('版本读取失败');
-            const {version}=await response.json();
+            const {version,display_name,author}=await response.json();
+            if(typeof display_name==='string'&&display_name.trim())displayName.textContent=display_name.trim();
+            if(typeof author==='string')authorLabel.textContent=author.trim();
             versionLabel.textContent=typeof version==='string'&&version.trim()?`v${version.trim()}`:'版本未知';
         }catch{versionLabel.textContent='版本未知';}
     }
@@ -141,7 +144,7 @@ export function createSettingsPanel({characterBindings,settings:runtimeSettings,
         let commitPage=async()=>{};
         const header=node('header',undefined,'miao-header');const brand=node('div',undefined,'miao-brand');
         const back=node('button',undefined,'miao-drawer-back');back.type='button';setUIIcon(back,uiIcons.back);back.setAttribute('aria-label','返回功能列表');back.hidden=activeTab==='overview';back.onclick=async()=>{if(activeTab==='vibes'&&vibeWorkspace){if(!await leaveBindings())return;vibeWorkspace=false;render();return;}if(bindingPage?.back())return;if(!await leaveBindings())return;const previous=activeTab;activeTab='overview';render();requestAnimationFrame(()=>root.querySelector('.miao-overview-row[aria-label="'+({generation:'生成',config:'配置',vibes:'Vibe',resources:'提示词',bindings:'角色管理',images:'图库',favorites:'收藏'}[previous])+'"]')?.focus());root.closest('.popup-content')?.scrollTo({top:0});};header.append(back);
-        if(activeTab==='overview'){const title=node('div');title.append(node('h2','喵喵文生图'));brand.append(title);header.append(brand);}
+        if(activeTab==='overview'){const title=node('div');title.append(displayName);brand.append(title);header.append(brand);}
         header.dataset.compact=String(activeTab!=='overview');
         const close=node('button',undefined,'miao-drawer-close');close.type='button';setUIIcon(close,uiIcons.close);close.setAttribute('aria-label','关闭设置');close.onclick=safe(()=>closeSettings());header.append(close);root.append(header);
         const tabs=node('nav',undefined,'miao-tabs');tabs.setAttribute('aria-label','设置分区');
@@ -446,10 +449,15 @@ export function createSettingsPanel({characterBindings,settings:runtimeSettings,
         if(activeTab==='images') {
             const storage=section(body,'存储');
             const folder=field(storage,'存储目录',settings.folder,async value=>{const next=validateFolder(value);settings.folder=next;if(!settings.folders.includes(next))settings.folders.push(next);await save();onChange();});folder.placeholder='miao-nai';
-            field(storage,'导出格式',settings.exportFormat==='jpg'?'jpg':'png',async value=>{settings.exportFormat=value;await save();onExportFormatChange();},{options:[['png','PNG'],['jpg','JPG']]});
+            field(storage,'新图片存储格式',settings.storageFormat==='jpg'?'jpg':'png',async value=>{settings.storageFormat=value;await save();},{options:[['png','PNG'],['jpg','JPG']]});
+            const location=imageStorage.location();
+            const storageHint=node('p','推荐将图片储存到本地文件夹中，如本地存储空间紧张时，才推荐将图片储存在浏览器中。');
+            storageHint.hidden=location!=='browser';
+            field(storage,'当前设备的存储位置',location,async value=>{await imageStorage.setLocation(value);storageHint.hidden=value!=='browser';},{options:[['folder','酒馆文件夹'],['browser','当前浏览器']]});
+            storage.append(storageHint);
             commitPage=async()=>{};
             const cleanup=section(body,'历史图片');
-            let selectedFolder=settings.folder,selection=[],allImages=[],folderEpoch=0,resetGalleryHeight=false;
+            let source="all",selectedFolder=settings.folder,selection=[],allImages=[],folderEpoch=0,resetGalleryHeight=false;
             const folders=node('nav',undefined,'miao-folder-browser');folders.setAttribute('aria-label','图片文件夹');
             const paintFolders=()=>{
                 folders.replaceChildren();const view=browseArchive(allImages,selection);images=view.items;
@@ -468,6 +476,7 @@ export function createSettingsPanel({characterBindings,settings:runtimeSettings,
                 }
             };
             field(cleanup,'管理目录',selectedFolder,v=>{selectedFolder=v;selection=[];page=0;resetGalleryHeight=true;refresh();},{options:[...new Set([settings.folder,...settings.folders,FAVORITE_FOLDER])].map(v=>[v,v===FAVORITE_FOLDER?'收藏例图':v])});
+            field(cleanup,'图库来源',source,v=>{source=v;selection=[];page=0;refresh();},{options:[['all','全部图片'],['folder','酒馆文件夹'],['browser','当前浏览器']]});
             cleanup.append(folders);
             const controls=node('div',undefined,'miao-actions');cleanup.append(controls);
             const selected=new Set(),selectedImages=new Set();let images=[],page=0,multiSelect=false;
@@ -477,7 +486,7 @@ export function createSettingsPanel({characterBindings,settings:runtimeSettings,
             bindButtonPress(removeSelected,safe(async()=>{if(removeSelected.disabled)return;removeSelected.disabled=true;try{if(await deleteImages(selectedFolder,[...selectedImages]))await refresh();}finally{updateSelection();}}));
             const downloadSelected=node('button','下载选中图片','miao-button');downloadSelected.type='button';downloadSelected.disabled=true;imageControls.insertBefore(downloadSelected,removeSelected);
             let downloading=false;
-            downloadSelected.onclick=safe(async()=>{if(downloading)return;downloading=true;downloadSelected.textContent='正在下载…';updateSelection();try{await downloadImages(images.filter(image=>selectedImages.has(image.name)));}finally{downloading=false;downloadSelected.textContent='下载选中图片';updateSelection();}});
+            downloadSelected.onclick=safe(async()=>{if(downloading)return;downloading=true;downloadSelected.textContent='正在下载…';updateSelection();try{await downloadImages(images.filter(image=>selectedImages.has(image.url)));}finally{downloading=false;downloadSelected.textContent='下载选中图片';updateSelection();}});
             action(imageControls,'取消选择',()=>{multiSelect=false;selectedImages.clear();selected.clear();draw();});
             const updateSelection=()=>{imageControls.hidden=!multiSelect;multiButton.hidden=multiSelect;selectionCount.textContent=`已选 ${selectedImages.size} 张`;removeSelected.disabled=!selectedImages.size;downloadSelected.disabled=downloading||!selectedImages.size;};
             const list=node('div',undefined,'miao-history-list');list.setAttribute('aria-live','polite');cleanup.append(list);
@@ -491,14 +500,14 @@ export function createSettingsPanel({characterBindings,settings:runtimeSettings,
                     const group=node('section',undefined,'miao-date-group');
                     const row=node('div',undefined,'miao-date-row'),label=node('label'),check=node('input');check.type='checkbox';check.hidden=!multiSelect;check.checked=selected.has(day);check.onchange=()=>check.checked?selected.add(day):selected.delete(day);
                     label.append(check,node('span',day),node('small',`共 ${counts.get(day)} 张`));row.append(label);
-                    action(row,'清理',async()=>{if(await deleteImages(selectedFolder,images.filter(i=>i.day===day).map(i=>i.name)))await refresh();});group.append(row);
+                    action(row,'清理',async()=>{if(await deleteImages(selectedFolder,images.filter(i=>i.day===day).map(i=>i.url)))await refresh();});group.append(row);
                     const gallery=node('div',undefined,'miao-history-grid');
                     for(const image of paged.items.filter(i=>i.day===day)){
-                        const tile=node('article',undefined,'miao-history-tile');tile.dataset.selected=String(selectedImages.has(image.name));
-                        const link=node('a');link.setAttribute('role','button');link.tabIndex=0;bindButtonPress(link,safe(async()=>{if(multiSelect)return toggleImage();const scroller=root.querySelector('.miao-panel-body'),top=scroller.scrollTop;await openImage(image.url,image.name,images);if(root.isConnected){await refresh();scroller.scrollTop=top;}}));link.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();link.click();}});const thumb=node('img');thumb.alt=image.name;bindImage(thumb,image.url,{lazy:true});thumb.draggable=false;link.title=multiSelect?'选择图片':'放大查看';link.append(thumb);tile.append(link);
+                        const tile=node('article',undefined,'miao-history-tile');tile.dataset.selected=String(selectedImages.has(image.url));
+                        const link=node('a');link.setAttribute('role','button');link.tabIndex=0;bindButtonPress(link,safe(async()=>{if(multiSelect)return toggleImage();const scroller=root.querySelector('.miao-panel-body'),top=scroller.scrollTop;await openImage(image.url,image.name,images);if(root.isConnected){await refresh();scroller.scrollTop=top;}}));link.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();link.click();}});const thumb=node('img');thumb.alt=image.name;bindImage(thumb,image.url,{lazy:true,thumbnail:true});thumb.draggable=false;link.title=multiSelect?'选择图片':'放大查看';link.append(thumb);tile.append(link,node("small",(image.source==="browser"?"浏览器":"文件夹")+" · "+image.name.split(".").pop().toUpperCase()));
                         if(favoritesEnabled(settings))action(tile,'收藏提示词',()=>collectImage(image.url));
-                        const toggleImage=()=>{if(selectedImages.has(image.name))selectedImages.delete(image.name);else selectedImages.add(image.name);checkbox.checked=selectedImages.has(image.name);tile.dataset.selected=String(checkbox.checked);updateSelection();};
-                        const pick=node('label',undefined,'miao-history-pick'),checkbox=node('input');pick.hidden=!multiSelect;checkbox.type='checkbox';checkbox.checked=selectedImages.has(image.name);checkbox.setAttribute('aria-label','选择图片 '+image.name);checkbox.onchange=()=>{if(checkbox.checked)selectedImages.add(image.name);else selectedImages.delete(image.name);tile.dataset.selected=String(checkbox.checked);updateSelection();};pick.append(checkbox);tile.append(pick);
+                        const toggleImage=()=>{if(selectedImages.has(image.url))selectedImages.delete(image.url);else selectedImages.add(image.url);checkbox.checked=selectedImages.has(image.url);tile.dataset.selected=String(checkbox.checked);updateSelection();};
+                        const pick=node('label',undefined,'miao-history-pick'),checkbox=node('input');pick.hidden=!multiSelect;checkbox.type='checkbox';checkbox.checked=selectedImages.has(image.url);checkbox.setAttribute('aria-label','选择图片 '+image.name);checkbox.onchange=()=>{if(checkbox.checked)selectedImages.add(image.url);else selectedImages.delete(image.url);tile.dataset.selected=String(checkbox.checked);updateSelection();};pick.append(checkbox);tile.append(pick);
                         gallery.append(tile);
                     }
                     group.append(gallery);fragment.append(group);
@@ -508,28 +517,23 @@ export function createSettingsPanel({characterBindings,settings:runtimeSettings,
                 const position=node('span',`${page+1} / ${paged.pages} · ${images.length} 张`);position.setAttribute('aria-live','polite');pager.append(position);
                 action(pager,'下一页',()=>{page++;draw();}).disabled=page+1===paged.pages;fragment.append(pager);list.replaceChildren(fragment);body.scrollTop=top;requestAnimationFrame(()=>{if(revision===drawRevision&&list.isConnected)body.scrollTop=top;});
             };
-            const refresh=async()=>{
+            const refresh=async(repair=false)=>{
                 const epoch=++folderEpoch,target=selectedFolder;list.setAttribute('aria-busy','true');selected.clear();selectedImages.clear();updateSelection();
                 try{
-                    const nextImages=await listImages(target);if(epoch!==folderEpoch)return false;allImages=nextImages.sort(compareImagesNewest);while(selection.length&&!browseArchive(allImages,selection).items.length)selection.pop();paintFolders();draw();list.removeAttribute('aria-busy');return true;
+                    const nextImages=await listImages(target,source);if(epoch!==folderEpoch)return false;
+                    const failed=repair&&source!=='browser'?await buildThumbnails(nextImages):0;
+                    if(epoch!==folderEpoch)return false;
+                    allImages=nextImages.sort(compareImagesNewest);while(selection.length&&!browseArchive(allImages,selection).items.length)selection.pop();paintFolders();draw();list.removeAttribute('aria-busy');if(failed)onError(Error(`${failed} 张缩略图补建失败，可刷新重试`));return true;
                 }catch(error){if(epoch!==folderEpoch)return false;list.removeAttribute('aria-busy');onError(error);return false;}
             };
             const multiButton=action(controls,'多选',()=>{multiSelect=true;draw();});
-            action(controls,'刷新列表',async()=>{
-                const target=selectedFolder;
-                if(!await refresh())return;
-                const epoch=folderEpoch;
-                const current=()=>epoch===folderEpoch&&target===selectedFolder&&activeTab==='images'&&cleanup.isConnected;
-                const result=await buildThumbnails(target);
-                if(!current())return;
-                draw();
-                if(result.failed)throw Error(`${result.failed} 张缩略图生成失败，请点击刷新列表重试。`);
-            });
-            const cleanDates=action(controls,'清理选中日期',async()=>{if(!selected.size)throw new Error('请先勾选需要清理的日期');if(await deleteImages(selectedFolder,images.filter(i=>selected.has(i.day)).map(i=>i.name)))await refresh();});
+            action(controls,'刷新列表',()=>refresh(true));
+            action(controls,'清理旧 JPG 缓存',()=>cleanLegacyCopies(selectedFolder));
+            const cleanDates=action(controls,'清理选中日期',async()=>{if(!selected.size)throw new Error('请先勾选需要清理的日期');if(await deleteImages(selectedFolder,images.filter(i=>selected.has(i.day)).map(i=>i.url)))await refresh();});
             refresh();
         }
         const flushFeature=pageFlush,commitFeature=commitPage;pageFlush=async()=>{for(const draft of fieldsLifecycle)await draft.flush();await commitFeature();await flushFeature();await panelSession.flush();};
-        const footer=node('footer',undefined,'miao-footer');footer.append(node('span','by 喵喵电波-NUE','miao-credit'),versionLabel,updateBox);root.append(footer);
+        const footer=node('footer',undefined,'miao-footer');footer.append(authorLabel,versionLabel,updateBox);root.append(footer);
         const restore=()=>{if(epoch!==renderEpoch)return;
             if(keep)for(const item of root.querySelectorAll('[data-scroll-key]')){const position=positions.get(item.dataset.scrollKey);if(position){item.scrollTop=position.top;item.scrollLeft=position.left;}}
             const gallery=root.querySelector('.miao-sample-gallery');if(gallery)gallery.scrollTop=galleryTop;
@@ -542,5 +546,5 @@ export function createSettingsPanel({characterBindings,settings:runtimeSettings,
     root.addEventListener('miao-profile-previews',event=>{panelSession.mergePreviews(event.detail?.profileId);paintPreviews();});
     root.addEventListener('miao-open-section',async event=>{if(!await leaveBindings())return;const detail=typeof event.detail==='string'?{section:event.detail}:event.detail||{};if(['resources','bindings'].includes(detail.section)||detail.section==='favorites'&&favoritesEnabled(settings)){activeTab=detail.section;initialFavorite=detail.favorite;render();root.closest('.popup-content')?.scrollTo({top:0});}});
     root.flush=async()=>{await root.closest('dialog')?.querySelector('.miao-prompt-editor')?.flush?.();await pageFlush();};root.hasPending=()=>panelSession.hasPending()||fieldsLifecycle.some(draft=>draft.hasPending())||!!bindingPage?.hasPending()||!!promptModules?.hasPending();root.hasFailure=()=>panelSession.hasFailure()||fieldsLifecycle.some(draft=>draft.hasFailure())||!!bindingPage?.hasFailure?.()||!!promptModules?.hasFailure();root.guardLeave=leaveBindings;root.dispose=()=>{for(const draft of fieldsLifecycle)draft.dispose();panelSession.dispose();pageDispose();bindingPage?.dispose();bindingPage=null;};
-    render();readVersion();checkLatest(false);return root;
+    render();readManifest();checkLatest(false);return root;
 }

@@ -32,7 +32,7 @@ export function createThumbnails({fetchImage,saveImage,base=()=>location.href}){
             const path=localImagePath(url,base());if(pending.has(path))return pending.get(path);
             const work=(async()=>{
                 const name=await thumbnailName(url,base()),target=`/user/images/${THUMBNAIL_FOLDER}/${name}`;
-                if(!source){const cached=await fetchImage(target);if(cached.ok)return target;const response=await fetchImage(path);if(!response.ok)throw Error('原图读取失败');source=await response.blob();}
+                if(!source){const cached=await fetchImage(target);if(cached.ok)return target;if(cached.status!==404)throw Error("缩略图状态无法确认");const response=await fetchImage(path);if(!response.ok)throw Error('原图读取失败');source=await response.blob();}
                 const thumb=await makeThumbnail(source);await saveImage(await blobBase64(thumb),THUMBNAIL_FOLDER,name.replace(/\.jpg$/,''),'jpg');return target;
             })();pending.set(path,work);
             try{return await work;}finally{pending.delete(path);}

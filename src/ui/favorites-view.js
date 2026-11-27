@@ -20,7 +20,15 @@ export function createFavoritesView({favorites,profiles,activeProfileId,initialD
             field(form,'收藏名称',draft.name,value=>{draft.name=value;if(draft.id)draftSave.schedule();}).maxLength=120;
             field(form,'场景提示词',draft.positive,value=>{draft.positive=value;if(draft.id)draftSave.schedule();},'textarea');
             form.append(node('p','只保存模型输出的那段场景词。生成时，再搭配所选配置的前置、后置和负面提示词。','miao-muted'));
-            const scene=draft.images.map(sceneFromImage).find(Boolean);if(scene)button(form,'从例图提取场景词',()=>{draft.positive=scene;if(draft.id)draftSave.schedule();render();});
+            if(draft.images.length)button(form,'从例图提取场景词',async()=>{
+                const original=draft;
+                for(const url of original.images){
+                    const scene=await sceneFromImage(url);
+                    if(original!==draft)return;
+                    if(scene){draft.positive=scene;if(draft.id)draftSave.schedule();render();return;}
+                }
+                throw Error('例图没有保存场景词');
+            });
             const select=profileChoice(form,draft.id||'new');form.append(node('p','生成例图使用所选配置的串和参数，按正常生图计费；原有配置不变。','miao-muted'));
             const examples=node('div',undefined,'miao-favorite-examples');form.append(examples);
             draft.images.forEach((url,index)=>{const tile=node('div',undefined,'miao-favorite-example'),view=button(tile,'',()=>openImage(url)),image=node('img');view.setAttribute('aria-label',`放大例图 ${index+1}`);image.alt=`例图 ${index+1}`;bindImage(image,url,{lazy:true});view.append(image);button(tile,'移除例图',()=>{draft.images.splice(index,1);if(draft.id)draftSave.schedule();render();});examples.append(tile);});

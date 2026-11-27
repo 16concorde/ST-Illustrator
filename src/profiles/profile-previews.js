@@ -75,12 +75,13 @@ export function createProfilePreviews({profiles,library,prompt=()=>SAMPLE_PROMPT
             if(ifChanged&&profile.preview?.url&&freshness(profile,signature)===true){if(existing?.error){jobs.delete(profile.id);onChange({profileId:profile.id});}return Promise.resolve();}
             const previous=jobs.get(profile.id);if(previous?.busy&&previous.signature===signature)return previous.promise;
             if(!ifChanged)request.seed=Math.floor(Math.random()*4294967296);
+            const record={request,profile:structuredClone(profile),profileName:profile.name,tagPrompt:prompt(),kind:"sample"};
             const job={busy:true,status:'排队中',signature};jobs.set(profile.id,job);onChange({profileId:profile.id});onQueued();
             const valid=()=>{if(!current(profile.id,signature)||jobs.get(profile.id)!==job)throw Error('配置已变化，例图已取消');return true;};
             job.promise=enqueue(async()=>{
                 if(!current(profile.id,signature)||jobs.get(profile.id)!==job)return;
                 const data=await generate(request,{...scope,onStatus:status=>{job.status=status;onChange({profileId:profile.id});}},valid);
-                const url=await saveImage(data,scope);
+                const url=await saveImage(data,scope,record);
                 const target=current(profile.id,signature);if(!target||jobs.get(profile.id)!==job)return;
                 job.unsaved=true;target.preview={url,signature,request:structuredClone(request),created:Date.now()};onChange({profileId:profile.id});
                 try{await persist({profileId:profile.id});job.unsaved=false;onChange({profileId:profile.id});}catch(error){throw Error('例图已生成，保存尚未确认；请查证例图保存：'+error.message);}
