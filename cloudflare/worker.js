@@ -27,7 +27,7 @@ export default {
                 return wrap(await response.json(),response.status);
             }catch{return wrap({error:'排队服务暂不可用，请稍后重试'},503);}
         }
-        if(request.method==='GET'&&path==='/')return reply({name:'喵喵文生图队列',ready:true,privacy:'只接收 Key 指纹，不接收 Key、提示词或图片'});
+        if(request.method==='GET'&&path==='/')return reply({name:'海女美術大学队列',ready:true,privacy:'只接收 Key 指纹，不接收 Key、提示词或图片'});
         if(request.method!=='POST')return reply({error:'Use POST'},405);
         if(!['/join-queue','/my-turn','/complete','/leave-queue','/begin-generation','/retry-generation','/finish'].includes(path))return reply({error:'Not found'},404);
         if(maintenance&&path==='/join-queue')return reply({error:'队列维护中，暂不接受入队',code:'queue-maintenance'},503);

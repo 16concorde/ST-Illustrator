@@ -26,6 +26,7 @@ export function composeTreePrompt(config, activation = {}) {
         } else node.children.forEach(visit);
         if (Object.hasOwn(node.slots, 'suffix')) parts.push(treeText(config, id, 'suffix'));
     }
-    treeRoots.forEach(visit);if(activation.imageLayoutAI)parts.push(imageLayoutInstruction(config.capture));
+    treeRoots.forEach(visit);
+    if (activation.imageLayoutAI) parts.push(imageLayoutInstruction(config.capture, config.preset, effectiveEnabled(config, 'egg')));
     return ['---', '<imageTag>', ...parts.filter(text => text !== ''), '</imageTag>', '---'].join('\n\n');
 }

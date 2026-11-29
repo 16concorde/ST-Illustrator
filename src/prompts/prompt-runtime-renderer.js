@@ -10,18 +10,25 @@ export function validateCaptureProtocol(protocol,marker='',reasoning={}){
     return protocol;
 }
 export function renderTask(text,config,eggActive){
-    const note='（这里`，以及彩蛋插图 1 张，彩蛋必须生成在 （彩蛋标签） 标记之后。彩蛋插图不计入正文原定张数，全部输出数量为「正文图片数 + 1 张」`这些内容在开启了彩蛋后才额外加入）';
-    text=text.replace(note,'');
     if(!eggActive)text=text.replace('，以及彩蛋插图 1 张，彩蛋必须生成在 （彩蛋标签） 标记之后。彩蛋插图不计入正文原定张数，全部输出数量为「正文图片数 + 1 张」。','。');
     return text.replace(/（数量）|（彩蛋标签）/g,t=>t==='（数量）'?config.params.count:config.params.eggMarker);
 }
+const rosterHeader = '【可用绑定 ID 对照表】';
+const emptyRoster = '（当前无可用绑定；所有人物须按未绑定规则写完整外貌 Tag，不得输出 ID）';
+
+// Older overrides could contain the sample or a user-edited roster at the end.
+export function editableBindingRules(text) {
+    if (!text.includes(rosterHeader)) return text;
+    const lines = text.split(/\r?\n/);
+    const headerLine = lines.findIndex(line => line.trim() === rosterHeader);
+    if (headerLine < 0) return text;
+    const before = lines.slice(0, headerLine).join('\n').trimEnd();
+    if (lines[headerLine + 1]?.trim() !== emptyRoster) return before;
+    const after = lines.slice(headerLine + 2).join('\n').trimStart();
+    return [before, after].filter(Boolean).join('\n\n');
+}
+
 export function renderPromptSlot(text,id,slot,config,{bindingRoster}={}){
-    if(id==='tags.binding'&&slot==='body'){
-        const header='【可用绑定 ID 对照表】';
-        // Source includes the author's empty roster example; only runtime owns it.
-        const at=text.indexOf(header);if(at>=0)text=text.slice(0,at).trimEnd();
-        text+='\n\n'+header+'\n'+(bindingRoster||'（当前无可用绑定；所有人物须按未绑定规则写完整外貌 Tag，不得输出 ID）');
-    }
     if(!protocolSlots.has(id+':'+slot))return text;
     const {start,end}=config.capture;
     // One pass: tokens inside macros are opaque; inserted delimiters are never scanned again.
@@ -36,6 +43,10 @@ export function renderPromptSlot(text,id,slot,config,{bindingRoster}={}){
         if(text.startsWith('image###',at)){output+=start;at+=8;continue;}
         if((at===0||text[at-1]==='\n')&&text.startsWith('###',at)&&(at+3===text.length||text[at+3]==='\n')){output+=end;at+=3;continue;}
         output+=text[at++];
+    }
+    if (id === 'tags.binding' && slot === 'body') {
+        const roster = rosterHeader + '\n' + (bindingRoster || emptyRoster);
+        return [output, roster].filter(Boolean).join('\n\n');
     }
     return output;
 }

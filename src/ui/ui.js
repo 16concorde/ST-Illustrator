@@ -421,6 +421,16 @@ export function createSettingsPanel({characterBindings,settings:runtimeSettings,
             const source=field(resources,'来源',settings.promptConfig.mode,async value=>{try{await pageFlush();await savePanelPrompt({...settings.promptConfig,mode:value},{paths:[['mode']]});render();}catch(error){source.value=settings.promptConfig.mode;onError(error);}},{options:[['builtin','使用内置提示词'],['external','使用外部世界书']]});
             if(settings.promptConfig.mode==='builtin'&&settings.promptConfig.treeRevision!==5)resources.append(node('p','旧提示词存在升级冲突，原配置保留；请核对自定义正文后重试。','miao-notice'));
             if(settings.promptConfig.mode==='builtin'&&settings.promptConfig.treeRevision===5){
+                const preset=field(resources,'内置提示词',settings.promptConfig.preset ?? 'character',async value=>{
+                    preset.disabled=true;
+                    try {
+                        await pageFlush();
+                        await savePanelPrompt({...settings.promptConfig,preset:value},{paths:[['preset']]});
+                    } finally {
+                        preset.value=settings.promptConfig.preset ?? 'character';
+                        preset.disabled=false;
+                    }
+                },{options:[['character','角色重心'],['cinematic','电影分镜']]});
                 const placement=node('div',undefined,'miao-prompt-fields');resources.append(placement);
                 const depth=field(placement,'注入深度',String(settings.promptConfig.injection.depth),()=>{});depth.type='number';depth.min='0';depth.max=String(promptPlacementCapabilities.limits.maxDepth);depth.step='1';
 

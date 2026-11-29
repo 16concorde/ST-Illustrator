@@ -28,4 +28,9 @@ export function aiLayoutEnabled(settings){
     const profiles=settings.profiles??[],selected=settings.profileSelectionMode==='random'?profiles.filter(p=>settings.randomProfileIds?.includes(p.id)):[profiles[settings.active]];
     if(settings.eggProfileEnabled)selected.push(profiles.find(p=>p.id===settings.eggProfileId));return selected.some(p=>p?.imageSizeMode==='ai');
 }
-export function imageLayoutInstruction(capture){return `【逐图选择横竖构图】\n每个 ${capture.start} ... ${capture.end} 图片块内的第一行仅写 @orientation: landscape 或 @orientation: portrait，下一行开始写绘图 Tag。landscape 对应横构图，portrait 对应竖构图；每张正文配图与彩蛋分别选择，不输出任意尺寸、其他参数或解释。横向互动、人物并排或环境较多可选横图，纵向主体与动作可选竖图；按画面需要决定，不按人数强制选择。`;}
+export function imageLayoutInstruction(capture, preset, eggActive = true) {
+    const guidance = preset === 'cinematic'
+        ? '广角风景、环境叙事、多人同行/对峙或横向动作交锋优先选 landscape（电影宽银幕感）；人物近景特写、高耸空间仰拍（如地下城穹顶/山峰/巨兽压迫感）或纵向全身动态可选 portrait；按画面叙事需要决定，不按人数强制选择。'
+        : '横向互动、人物并排或环境较多可选横图，纵向主体与动作可选竖图；按画面需要决定，不按人数强制选择。';
+    return `【逐图选择横竖构图】\n每个 ${capture.start} ... ${capture.end} 图片块内的第一行仅写 @orientation: landscape 或 @orientation: portrait，下一行开始写绘图 Tag。landscape 对应横构图，portrait 对应竖构图；${eggActive ? '每张正文配图与彩蛋分别选择' : '每张正文配图分别选择'}，不输出任意尺寸、其他参数或解释。${guidance}`;
+}

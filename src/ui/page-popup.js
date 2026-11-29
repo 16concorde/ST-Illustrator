@@ -12,7 +12,7 @@ export function showPagePopup(content,{parent,onOpen,onClosing,fillParent=false,
     const settings=content.matches('.miao-settings');
     const layer=make('div','miao-page-overlay'),card=make(settings?'dialog':'section',settings?'popup miao-page-popup miao-settings-dialog':'popup miao-page-popup miao-content-dialog');
     if(settings)card.setAttribute('open','');
-    card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label',settings?'喵喵文生图':content.querySelector('h3')?.textContent||'图片预览');card.tabIndex=-1;
+    card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label',settings?'海女美術大学':content.querySelector('h3')?.textContent||'图片预览');card.tabIndex=-1;
     const body=make('div','popup-content'),controls=make('div','miao-page-controls'),close=make('button','miao-button');
     close.type='button';close.textContent=fillParent?'×':closeLabel;close.setAttribute('aria-label',closeLabel==='取消'?'取消选择':'关闭预览');controls.append(close);body.append(content);
     if(settings){const wrapper=make('div','popup-body');wrapper.append(body);card.append(wrapper);}else card.append(body,controls);layer.append(card);

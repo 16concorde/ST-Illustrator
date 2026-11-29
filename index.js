@@ -196,7 +196,7 @@ async function storedLocation(url){return browserRef(url)?await imageStorage.inf
 ensureProfileIds(settings.profiles);
 for(const warning of reconcileProfileSelection(settings))notices.warning(warning,'配置选择');
 const eggMarkerCache=createEggMarkerCache({read:readResourceMacros,key:()=>settings.promptConfig?.version===2?settings.promptConfig.params.eggMarker:settings.promptConfig?.fixed?.彩蛋标签});
-const profilePreviews=createProfilePreviews({profiles:()=>settings.profiles,library:()=>settings.vibeLibrary,prompt:()=>settings.samplePrompt,onQueued:()=>notices.info('例图已加入生图队列','喵喵文生图'),enqueue,generate:requestImage,saveImage:(data,scope,record)=>saveGeneratedImage(data,scope.storage,`sample-${Date.now()}-${randomId()}`,record),persist:persistProfilePreview,isCurrent:ownsSettings,onChange:detail=>{if(ownsSettings())settingsHost?.dispatchEvent(new CustomEvent('miao-profile-previews',{detail}));},onError:error=>generationError(error)});
+const profilePreviews=createProfilePreviews({profiles:()=>settings.profiles,library:()=>settings.vibeLibrary,prompt:()=>settings.samplePrompt,onQueued:()=>notices.info('例图已加入生图队列','海女美術大学'),enqueue,generate:requestImage,saveImage:(data,scope,record)=>saveGeneratedImage(data,scope.storage,`sample-${Date.now()}-${randomId()}`,record),persist:persistProfilePreview,isCurrent:ownsSettings,onChange:detail=>{if(ownsSettings())settingsHost?.dispatchEvent(new CustomEvent('miao-profile-previews',{detail}));},onError:error=>generationError(error)});
 const directUser=getCurrentUserHandle(),directVault=createKeyVault(directUser);
 const customVault=createKeyVault(JSON.stringify([directUser,'custom-novelai']));
 const activeVault=()=>settings.naiConnection==='custom'?customVault:directVault;
@@ -409,7 +409,7 @@ async function startGeneration(task,{automatic=false,egg=false}={}) {
     const waiting=[...running].some(other=>other!==task&&other.request)||settings.cloudQueue;
     Object.assign(task,generationOptions(settings),{profileId,profileName,profile,request,status:'排队中',toolsEpoch:imageToolsEpoch});
     renderAll();
-    if(waiting)notices.info('已加入生图队列','喵喵文生图');
+    if(waiting)notices.info('已加入生图队列','海女美術大学');
     return enqueue(async()=>{
         let target=taskTarget(task);if((automatic&&!settings.enabled)||!target)return;
         if(automatic && !canAutoGenerate(ctx().chat,target.message,settings.mode,streamActive))return;
@@ -428,7 +428,7 @@ async function startGeneration(task,{automatic=false,egg=false}={}) {
             if(card)card.querySelector('.miao-image-tools').hidden=false;
         }
         imageSaves++;try{await inStage('chat-save',()=>ctx().saveChat());}finally{imageSaves--;}
-        notices.success('生图完成','喵喵文生图');
+        notices.success('生图完成','海女美術大学');
     });
 }
 function selectedChatImage(message,block){
@@ -922,7 +922,7 @@ async function requestImage(request,task,canContinue) {
         },{canContinue:valid});
         const generate=async controls=>{
             await waitForGeneration({canContinue:valid,onStatus});
-            notices.info('正在生图','喵喵文生图');
+            notices.info('正在生图','海女美術大学');
             return sendPrepared(prepared,{...controls,canContinue:valid,timeoutMs});
         };
         return runGenerationTask({scope,generate,canContinue:valid,onStatus:retryStatus,
@@ -931,7 +931,7 @@ async function requestImage(request,task,canContinue) {
     };
     let notified=false;
     const retryStatus=(status,error)=>{
-        onStatus(status);if(error&&!notified){notified=true;notices.info(`生图请求被明确拒绝（HTTP ${error.status}），等待本地自动重试`,'喵喵文生图');}
+        onStatus(status);if(error&&!notified){notified=true;notices.info(`生图请求被明确拒绝（HTTP ${error.status}），等待本地自动重试`,'海女美術大学');}
     };
     return run();
 }
@@ -999,7 +999,7 @@ async function saveFavorite(draft,files=[],{silent=false}={}){
         }
         images.push(url);
     }
-    const result=await favorites.save({...draft,images});if(!silent)notices.success('收藏已保存','喵喵文生图');return result;
+    const result=await favorites.save({...draft,images});if(!silent)notices.success('收藏已保存','海女美術大学');return result;
 }
 async function generateFavorite(item,profileId){
     if(!favoritesEnabled(settings))throw Error('请先在「生成」页开启收藏提示词');
@@ -1011,13 +1011,13 @@ async function generateFavorite(item,profileId){
     const request=buildRequest(structuredClone(profile),favorite.positive);request.vibes=selectVibes(profile,settings.vibeLibrary);
     const snapshot=structuredClone(profile),scope={storage:storageSnapshot(),...generationOptions(settings)},id=favorite.id,scene=favorite.positive;
     const valid=()=>{if(!favoritesEnabled(settings))throw Error('收藏功能已关闭，取消等待中的收藏生图');const current=favorites.list().find(item=>item.id===id);if(!current||current.positive!==scene)throw Error('收藏已删除或场景词已修改，取消本次生图');if(current.images.length>=FAVORITE_IMAGE_LIMIT)throw Error('收藏例图已满，请先移除部分例图');return true;};
-    notices.info(`已加入生图队列 · ${profile.name}`,'喵喵文生图');
+    notices.info(`已加入生图队列 · ${profile.name}`,'海女美術大学');
     return enqueue(async()=>{
         valid();const data=await requestImage(request,scope,valid);
         const url=await saveGeneratedImage(data,scope.storage,`favorite-${Date.now()}-${randomId()}`,{request,profile:snapshot,profileName:snapshot.name,tagPrompt:scene,kind:"favorite"});
         const current=favorites.list().find(item=>item.id===id);
-        if(!current||current.positive!==scene){notices.info('收藏已删除或场景词已修改，原图仍保存在图片目录','喵喵文生图');return url;}
-        try{if(await favorites.addImage(id,url))notices.success('生成完成，已加入这条收藏的例图','喵喵文生图');else notices.info('收藏已删除，原图仍保存在图片目录','喵喵文生图');}
+        if(!current||current.positive!==scene){notices.info('收藏已删除或场景词已修改，原图仍保存在图片目录','海女美術大学');return url;}
+        try{if(await favorites.addImage(id,url))notices.success('生成完成，已加入这条收藏的例图','海女美術大学');else notices.info('收藏已删除，原图仍保存在图片目录','海女美術大学');}
         catch(error){throw Error('图片已保存，但加入收藏失败，可在图片页重新收藏：'+error.message);}
         return url;
     });
@@ -1054,7 +1054,7 @@ async function deleteImages(folder,names,{parent}={}) {
     if(names.some(name=>!allowed.has(name)))throw new Error('清理列表已变化，请刷新后重试');
     const protectedCount=names.filter(name=>favorites.protects(allowed.get(name).url)).length;
     names=names.filter(name=>!favorites.protects(allowed.get(name).url));
-    if(protectedCount)notices.info(`已保留 ${protectedCount} 张收藏例图；移除收藏中的例图后才能删除`,'喵喵文生图');
+    if(protectedCount)notices.info(`已保留 ${protectedCount} 张收藏例图；移除收藏中的例图后才能删除`,'海女美術大学');
     if(!names.length)return false;
     const question=el('div');question.append(el('p',`删除 ${names.length} 张图片？目录：${folder}`),el('p','永久删除后，聊天中引用的原图也将失效。'));
     const previews=el('div',undefined,'miao-history-grid');
@@ -1134,7 +1134,7 @@ function mountMenu() {
     const item=el('div',undefined,'list-group-item flex-container flexGap5');item.id='miao-nai-menu';item.setAttribute('role','button');item.tabIndex=0;
     const icon=el('span',undefined,'extensionsMenuExtensionButton');icon.setAttribute('aria-hidden','true');
     icon.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11 3 3l6 4a13 13 0 0 1 6 0l6-4-1 8c3 9-19 14-16 0Z"/><path d="M8 12h.01M16 12h.01M11 15h2l-1 1-1-1ZM3 14l-2-1m2 4-2 1m20-4 2-1m-2 4 2 1"/></svg>';
-    item.append(icon,el('span','喵喵文生图'));item.addEventListener('click',guard(openSettings));
+    item.append(icon,el('span','海女美術大学'));item.addEventListener('click',guard(openSettings));
     item.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();guard(openSettings)();}});
     const menu=document.getElementById('extensionsMenu');if(menu)menu.append(item);
 }
@@ -1245,5 +1245,5 @@ await init();
 let bootstrapPromise;
 jQuery(()=>{void (bootstrapPromise??=bootstrap()).catch(error=>{
     if(error?.status==='cancelled')return;
-    toastr.error(redactErrorText(error?.message||'扩展启动未完成'),'喵喵文生图',{escapeHtml:true});
+    toastr.error(redactErrorText(error?.message||'扩展启动未完成'),'海女美術大学',{escapeHtml:true});
 });});

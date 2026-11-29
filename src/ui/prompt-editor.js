@@ -1,15 +1,15 @@
 import {aiLayoutEnabled,imageLayoutInstruction} from '../prompts/image-layout.js';
 import {treeById} from '../prompts/tree-defaults.js';
-import {treeText,withTreeText} from '../prompts/tree-settings.js';
+import {defaultSlots,effectiveEnabled,treeText,withTreeText} from '../prompts/tree-settings.js';
 import {createPromptAutosave} from './prompt-autosave.js';
 const n=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;};
 export function openPromptEditor({parent,settings,key,label,save,onSaved=()=>{}}){
     if(treeById[key]?.editable===false)throw Error('固定任务不可编辑');if(parent.querySelector('.miao-prompt-editor'))return;
-    const defaults=treeById[key].slots,opened=Object.fromEntries(Object.keys(defaults).map(slot=>[slot,treeText(settings.promptConfig,key,slot)]));let confirmed={...opened},finished=false;
+    const defaults=defaultSlots(settings.promptConfig,key),opened=Object.fromEntries(Object.keys(defaults).map(slot=>[slot,treeText(settings.promptConfig,key,slot)]));let confirmed={...opened},finished=false;
     const layer=n('div',undefined,'miao-prompt-editor'),card=n('section',undefined,'miao-prompt-editor-card'),fields=n('div',undefined,'miao-prompt-editor-fields'),status=n('p','','miao-muted'),actions=n('div',undefined,'miao-actions'),inputs={};status.setAttribute('role','status');card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label','编辑 · '+label);
     const autosave=createPromptAutosave({onError:error=>{if(!finished)status.textContent=error.message;},run:async()=>{const values=Object.fromEntries(Object.entries(inputs).map(([slot,input])=>[slot,input.value]));if(JSON.stringify(values)===JSON.stringify(confirmed))return;await save(withTreeText(settings.promptConfig,key,values));confirmed=values;if(!finished){status.textContent='';onSaved();}}});
     for(const [slot,value] of Object.entries(opened)){const wrap=n('label',undefined,'miao-prompt-editor-field'),input=n('textarea');input.value=value;input.setAttribute('aria-label',({prefix:'开头',body:'正文',suffix:'结尾'})[slot]);input.spellcheck=false;input.wrap='soft';input.addEventListener('input',autosave.schedule);input.addEventListener('compositionstart',autosave.compositionStart);input.addEventListener('compositionend',autosave.compositionEnd);wrap.append(n('span',input.getAttribute('aria-label')),input);fields.append(wrap);inputs[slot]=input;}
-    if(key==='output.format'&&aiLayoutEnabled(settings)){const preview=n('pre',imageLayoutInstruction(settings.promptConfig.capture),'miao-task-preview');fields.append(n('h4','AI 横竖构图协议'),preview);}
+    if(key==='output.format'&&aiLayoutEnabled(settings)){const preview=n('pre',imageLayoutInstruction(settings.promptConfig.capture,settings.promptConfig.preset,effectiveEnabled(settings.promptConfig,'egg')),'miao-task-preview');fields.append(n('h4','AI 横竖构图协议'),preview);}
     const previous=document.activeElement,blocked=[...parent.children].map(el=>[el,el.inert]);for(const [el] of blocked)el.inert=true;
     const finish=()=>{if(finished)return;finished=true;autosave.dispose();observer.disconnect();document.removeEventListener('keydown',keys,true);parent.removeEventListener('cancel',cancel,true);parent.removeEventListener('close',finish);viewport?.removeEventListener('resize',fit);viewport?.removeEventListener('scroll',fit);if(window.__TAURITAVERN_HANDLE_BACK__===back)window.__TAURITAVERN_HANDLE_BACK__=oldBack;layer.remove();for(const [el,inert] of blocked)el.inert=inert;previous?.isConnected&&previous.focus({preventScroll:true});};
     const close=async()=>{try{await autosave.flush();finish();}catch(error){status.textContent=error.message;}};

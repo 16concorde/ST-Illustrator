@@ -1,11 +1,12 @@
+import {cinematicSlots} from './cinematic-defaults.js';
 import {rebuildLegacyTreeSettings} from './tree-migration.js';
-import {validateCaptureProtocol} from './prompt-runtime-renderer.js';
+import {editableBindingRules,validateCaptureProtocol} from './prompt-runtime-renderer.js';
 import {promptTree, treeById, orientations} from './tree-defaults.js';
 import {defaultNsfwKeywords,validateNsfwKeywords} from './nsfw-trigger.js';
 
 export const paramNames = Object.freeze({count:'张数', eggMarker:'彩蛋位置'});
 export function defaultTreeSettings(mode = 'builtin') {
-    return {version:2, treeRevision:5, tagMode:'full', mode, flags:{fan:true}, injection:{depth:0}, capture:{start:'image###',end:'###'}, nsfwTrigger:{keywords:[...defaultNsfwKeywords]}, params:{count:'2~3', eggMarker:'/meow_FM'},
+    return {version:2, treeRevision:5, tagMode:'full', preset:'character', mode, flags:{fan:true}, injection:{depth:0}, capture:{start:'image###',end:'###'}, nsfwTrigger:{keywords:[...defaultNsfwKeywords]}, params:{count:'2~3', eggMarker:'/meow_FM'},
         enabledById:Object.fromEntries(promptTree.filter(n => n.toggleable).map(n => [n.nodeId, n.defaultEnabled])),
         textOverridesById:{}, orientation:''};
 }
@@ -39,12 +40,19 @@ export function validateTreeSettings(config) {
         if (typeof config.params?.[key] !== 'string' || config.params[key].length > 16000) throw Error('任务参数需为不超过 16000 字符的文本');
     }
     for (const [id, value] of Object.entries(config.enabledById || {})) if (!treeById[id]?.toggleable || typeof value !== 'boolean') throw Error('提示词开关无效');
-    for (const [id, slots] of Object.entries(config.textOverridesById || {})) {
+    if (config.preset !== undefined && !['character', 'cinematic'].includes(config.preset)) throw Error('未知内置提示词版本');
+    for (const preset of ['character', 'cinematic']) {
+        const variant = {...config, preset};
+        validateOverrides(variant[overrideField(variant)]);
+        if (!treeText(variant, 'selfcheck', 'prefix').trimEnd().endsWith('<imgthink>') || !treeText(variant, 'selfcheck', 'suffix').trimStart().startsWith('</imgthink>')) throw Error('自检开头须以 <imgthink> 结尾，结尾须以 </imgthink> 开始，以保持成对');
+    }
+    return config;
+}
+function validateOverrides(overrides) {
+    for (const [id, slots] of Object.entries(overrides || {})) {
         if (!treeById[id] || !slots || typeof slots !== 'object' || Array.isArray(slots)) throw Error('未知提示词条目');
         for (const [slot, text] of Object.entries(slots)) validateText(id, slot, text);
     }
-    if (!treeText(config, 'selfcheck', 'prefix').trimEnd().endsWith('<imgthink>') || !treeText(config, 'selfcheck', 'suffix').trimStart().startsWith('</imgthink>')) throw Error('自检开头须以 <imgthink> 结尾，结尾须以 </imgthink> 开始，以保持成对');
-    return config;
 }
 function validateText(id, slot, text) {
     if (treeById[id]?.editable===false) throw Error('固定任务不可编辑');
@@ -52,19 +60,29 @@ function validateText(id, slot, text) {
     if (typeof text !== 'string' || text.length > 100000) throw Error('提示词需为不超过 100000 字符的文本');
     if (/<\/?imageTag\b/i.test(text)) throw Error('imageTag 外壳由插件固定提供，请勿写入条目正文');
 }
+function overrideField(config) {
+    return config.preset === 'cinematic' ? 'cinematicTextOverridesById' : 'textOverridesById';
+}
+export function defaultSlots(config, id) {
+    return config.preset === 'cinematic' ? cinematicSlots[id] : treeById[id].slots;
+}
 export function treeText(config, id, slot = 'body') {
     if (!treeById[id] || !Object.hasOwn(treeById[id].slots, slot)) throw Error('未知提示词正文');
-    return config.textOverridesById?.[id]?.[slot] ?? treeById[id].slots[slot];
+    const override = config[overrideField(config)]?.[id]?.[slot];
+    if (override === undefined) return defaultSlots(config,id)[slot];
+    return id === 'tags.binding' && slot === 'body' ? editableBindingRules(override) : override;
 }
 export function withTreeText(config, id, values) {
     config = migrateTreeSettings(config);
-    const overrides = {...config.textOverridesById}, slots = {...overrides[id]};
+    const field = overrideField(config);
+    const overrides = {...config[field]}, slots = {...overrides[id]};
     for (const [slot, text] of Object.entries(values)) {
         validateText(id, slot, text);
-        if (text === treeById[id].slots[slot]) delete slots[slot]; else slots[slot] = text;
+        if (id === 'tags.binding' && slot === 'body' && editableBindingRules(text) !== text) throw Error('可用绑定 ID 对照表由插件自动追加，请只编辑 Tag 规则');
+        if (text === defaultSlots(config,id)[slot]) delete slots[slot]; else slots[slot] = text;
     }
     if (Object.keys(slots).length) overrides[id] = slots; else delete overrides[id];
-    return validateTreeSettings({...config, textOverridesById:overrides});
+    return validateTreeSettings({...config, [field]:overrides});
 }
 export function savedEnabled(config, id) {
     const node = treeById[id];
@@ -87,9 +105,10 @@ export function withTreeEnabled(config, id, enabled) {
 export function promptWarnings(config, startTag, endTag) {
     if (config.version !== 2) return [];
     const warnings = [];
-    if (Object.values(config.params).some(value => /\{\{/.test(value)) || Object.values(config.textOverridesById || {}).some(slots => Object.values(slots).some(value => /\{\{/.test(value)))) warnings.push('内容含酒馆宏：插件按原文保留，不解析变量；最终行为取决于宿主与预设。');
-    if ((startTag !== 'image###' || endTag !== '###') && Object.keys(config.textOverridesById||{}).length) warnings.push('自定义正文请核对捕捉协议；无法识别的格式需手动适配。');
-    if (config.textOverridesById?.['output.format']?.body !== undefined) warnings.push('图片标签结构已自定义，请核对实际输出与捕捉标签；插件不会自动改写正文。');
+    const overrides = config[overrideField(config)] || {};
+    if (Object.values(config.params).some(value => /\{\{/.test(value)) || Object.values(overrides).some(slots => Object.values(slots).some(value => /\{\{/.test(value)))) warnings.push('内容含酒馆宏：插件按原文保留，不解析变量；最终行为取决于宿主与预设。');
+    if ((startTag !== 'image###' || endTag !== '###') && Object.keys(overrides).length) warnings.push('自定义正文请核对捕捉协议；无法识别的格式需手动适配。');
+    if (overrides['output.format']?.body !== undefined) warnings.push('图片标签结构已自定义，请核对实际输出与捕捉标签；插件不会自动改写正文。');
     return warnings;
 }
 

@@ -1,7 +1,7 @@
 import {createChoiceIntent} from './prompt-choice-intent.js';
 import {createNsfwKeywordsView} from './nsfw-keywords-view.js';
 import {treeById,treeRoots} from '../prompts/tree-defaults.js';
-import {effectiveEnabled,savedEnabled,withTreeEnabled} from '../prompts/tree-settings.js';
+import {treeText,effectiveEnabled,savedEnabled,withTreeEnabled} from '../prompts/tree-settings.js';
 import {renderTask} from '../prompts/prompt-runtime-renderer.js';
 import {openPromptEditor} from './prompt-editor.js';
 import {setUIIcon,uiIcons} from './fontawesome-icons.js';
@@ -25,7 +25,7 @@ export function createPromptModulesView({settings,save,onError,parent,expanded=n
             branch.hidden=!!item.parentId&&!effectiveEnabled(config,item.parentId);
             if(children){children.hidden=!expanded.has(item.nodeId);setUIIcon(expand,children.hidden?uiIcons.expand:uiIcons.collapse);expand.setAttribute('aria-expanded',String(!children.hidden));expand.setAttribute('aria-label',(children.hidden?'展开':'收起')+item.label);expand.title=expand.getAttribute('aria-label');}
             if(toggle)toggle.checked=savedEnabled(config,item.nodeId);if(radio)radio.checked=item.tagMode?choices.tagMode.value()===item.tagMode:choices.orientation.value()===item.choice;
-            keywords?.refresh();if(preview)preview.textContent=renderTask(item.slots.body,config,effectiveEnabled(config,'egg'));branch.dataset.effective=String(active);
+            keywords?.refresh();if(preview)preview.textContent=renderTask(treeText(config,item.nodeId),config,effectiveEnabled(config,'egg'));branch.dataset.effective=String(active);
         }if(emptyRadio)emptyRadio.checked=choices.orientation.value()==='' ;
     }
     function row(item,depth,container){
