@@ -1,6 +1,6 @@
-# 海女美術大学
+# SillyTavern 文生图扩展
 
-海女美術大学是一个面向 [SillyTavern](https://github.com/SillyTavern/SillyTavern) 的轻量插图扩展，也兼容 [TauriTavern](https://github.com/Darkatse/TauriTavern)。它目前仅支持 NovelAI，操作路径简洁，并保留大部分酒馆用户熟悉的聊天内生图方式：从消息中识别图片标签，按需生成插图，再把结果放回原来的位置。
+本项目是一个基于 [喵喵文生图](https://github.com/AYUUKI-K/Meow-Text-to-Image) 进行二改，面向 [SillyTavern](https://github.com/SillyTavern/SillyTavern) 的轻量插图扩展，也兼容 [TauriTavern](https://github.com/Darkatse/TauriTavern)。它目前仅支持 NovelAI，操作路径简洁，并保留大部分酒馆用户熟悉的聊天内生图方式：从消息中识别图片标签，按需生成插图，再把结果放回原来的位置。
 
 ## 提示词
 
