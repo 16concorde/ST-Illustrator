@@ -23,11 +23,17 @@ export function bindImageGesture(image,{getClicks,onSingle,onReroll,now=Date.now
     return reset;
 }
 
-export function createFloatingEntry({settings,save,open,reroll=()=>{},icon,documentImpl=document,windowImpl=window}){
+export function createFloatingEntry({settings,save,open,reroll=()=>{},documentImpl=document,windowImpl=window}){
     if(!settings.floatingEntry)return ()=>{};
-    const button=documentImpl.createElement('button');button.id='miao-nai-floating';button.type='button';
-    button.className='miao-floating-entry';button.innerHTML=icon;button.setAttribute('aria-label',settings.floatingReroll?'海女美術大学：单击打开设置，双击生成最新楼层所有图片':'海女美術大学：单击打开设置');button.title=settings.floatingReroll?'单击设置 · 双击生成最新楼层所有图片 · 拖动调整位置':'单击设置 · 拖动调整位置';
+    const button=documentImpl.createElement('button');button.id='ika-floating';button.type='button';
+    button.className='ika-floating-entry';button.setAttribute('aria-label',settings.floatingReroll?'鱿鱿绘：单击打开设置，双击生成最新楼层所有图片':'鱿鱿绘：单击打开设置');button.title=settings.floatingReroll?'单击设置 · 双击生成最新楼层所有图片 · 拖动调整位置':'单击设置 · 拖动调整位置';
     if(settings.floatingIconType==='fontawesome'&&validFontAwesomeIcon(settings.floatingIcon))button.replaceChildren(fontAwesomeElement(settings.floatingIcon,documentImpl));
+    else {
+        const image=documentImpl.createElement('img');
+        image.src=new URL('../../assets/ui/icons/S3_Turf_War_icon.svg',import.meta.url).href;
+        image.alt='';image.draggable=false;
+        button.append(image);
+    }
     documentImpl.body.append(button);let down,moved=false,collapseTimer,docked=null,expanded=false;
     button.dataset??={};
     const mobile=()=>!!windowImpl.matchMedia?.('(pointer:coarse), (max-width:680px)').matches;
@@ -62,7 +68,7 @@ export function clampImageView(view,{width,height,imageWidth,imageHeight}){
 }
 export function bindImageZoom(viewer,image,{onTap,onPrevious,onNext}={}){
     let view={scale:1,x:0,y:0},gesture=null,tap=null,suppressClickUntil=0;
-    const pointers=new Map(),reset=document.createElement('button');reset.type='button';reset.className='miao-button miao-zoom-reset';reset.setAttribute('aria-label','复原图片大小');reset.hidden=true;viewer.append(reset);
+    const pointers=new Map(),reset=document.createElement('button');reset.type='button';reset.className='ika-button ika-zoom-reset';reset.setAttribute('aria-label','复原图片大小');reset.hidden=true;viewer.append(reset);
     image.draggable=false;image.tabIndex=0;image.setAttribute('aria-label',onTap?'图片预览：轻点显示或隐藏操作，左右滑动或方向键切图，双指或滚轮缩放，0 复原':'图片预览：双指或滚轮缩放，双击放大或复原，方向键移动，0 复原');
     const dimensions=()=>{const r=viewer.getBoundingClientRect();return {width:r.width,height:r.height,imageWidth:image.naturalWidth,imageHeight:image.naturalHeight};};
     const paint=next=>{

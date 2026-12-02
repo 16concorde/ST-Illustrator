@@ -1,16 +1,16 @@
+import {imageMessageId,snapshotField} from '../chat/message-fields.js';
 import {imageBlockIdentity} from '../prompts/image-layout.js';
-import {bindingIdentity,contextIdentity,ownerIdentity,activeBindings,bindingRoster,bindingSwitchKey,SWITCH_KEY,validateBindingArchive} from './character-bindings.js';
+import {bindingIdentity,contextIdentity,ownerIdentity,activeBindings,bindingRoster,bindingSwitchKey,switchField,validateBindingArchive} from './character-bindings.js';
 import {bindingReferences,resolveBindingPrompt} from '../prompts/character-binding-prompt.js';
 import {randomId,sha256Sync} from '../platform/browser-crypto.js';
 
-export const SNAPSHOTS_KEY='miaoCharacterSnapshots';
 export const snapshotSlot=(swipe,block)=>JSON.stringify([swipe,block.bodyIndex,sha256Sync(imageBlockIdentity(block))]);
 export function createCharacterBindingsSession({context,persona,storage,mode,models,management,chatSettings}){
     let loaded=null,loading=null,epoch=0,failure=null;
     const pending=new WeakMap(),unconfirmed=new WeakMap();
     const identity=()=>bindingIdentity(context(),persona());
     const key=()=>contextIdentity(identity())+(management?management.host.scope():'');
-    function current(){if(!loaded||loaded.key!==key())throw Error('角色绑定尚未加载或聊天已切换，请打开角色绑定页重载');if(management){const c=context(),native=c.characters?.[c.characterId]?.data?.extensions?.meow_t2i?.ownerId,card=loaded.entries.find(e=>e.archive.owner.type==='card');if(native&&card?.archive.owner.ownerId!==native)throw Error('角色卡所属身份已改变，请重新准备绑定');}return loaded;}
+    function current(){if(!loaded||loaded.key!==key())throw Error('角色绑定尚未加载或聊天已切换，请打开角色绑定页重载');if(management){const c=context(),native=(c.characters?.[c.characterId]?.data?.extensions?.ika_t2i??c.characters?.[c.characterId]?.data?.extensions?.meow_t2i)?.ownerId,card=loaded.entries.find(e=>e.archive.owner.type==='card');if(native&&card?.archive.owner.ownerId!==native)throw Error('角色卡所属身份已改变，请重新准备绑定');}return loaded;}
     function assertKey(expected){if(key()!==expected)throw Error('聊天、角色卡或用户设定已切换，请重试');}
     function rows(){return activeBindings(current().entries.map(e=>e.archive),current().effectiveMetadata??context().chatMetadata);}
     async function load({fresh=false}={}){
@@ -59,18 +59,18 @@ export function createCharacterBindingsSession({context,persona,storage,mode,mod
             }else if(chatSettings){await chatSettings.confirmCurrentOverrides(state.entries,values);assertKey(expected);
             }else{
                 const host=context();if(!state.identity.chat||typeof host.saveMetadataDebounced!=='function'||typeof host.saveMetadata!=='function'||!host.chatMetadata)throw Error('当前宿主或聊天不支持保存开关覆盖');
-                const previous=structuredClone(host.chatMetadata[SWITCH_KEY]),next={schemaVersion:1,values:{...(previous?.values||{})}};
+                const previous=structuredClone(host.chatMetadata[switchField(host.chatMetadata)]),next={schemaVersion:1,values:{...(previous?.values||{})}};
                 for(const row of rows()){
                     const k=bindingSwitchKey(row.owner,row),v=values[k];
                     if(v==='inherit')delete next.values[k];else if(typeof v==='boolean')next.values[k]=v;
                 }
-                host.chatMetadata[SWITCH_KEY]=next;
-                try{await host.saveMetadataDebounced();assertKey(expected);if(await host.saveMetadata()===false)throw Error('聊天元数据保存失败');assertKey(expected);}catch(error){if(previous===undefined)delete host.chatMetadata[SWITCH_KEY];else host.chatMetadata[SWITCH_KEY]=previous;throw error;}
+                host.chatMetadata[switchField(host.chatMetadata)]=next;
+                try{await host.saveMetadataDebounced();assertKey(expected);if(await host.saveMetadata()===false)throw Error('聊天元数据保存失败');assertKey(expected);}catch(error){if(previous===undefined)delete host.chatMetadata[switchField(host.chatMetadata)];else host.chatMetadata[switchField(host.chatMetadata)]=previous;throw error;}
             }
         },
         async accept(message,block,{reassociate=false,sourceBlock=block,frozenBindings}={}){
             if(!bindingReferences(block.prompt).length)return null;
-            const swipe=message.swipe_id??0,slot=snapshotSlot(swipe,block),ref=message[SNAPSHOTS_KEY]?.[slot];
+            const swipe=message.swipe_id??0,slot=snapshotSlot(swipe,block),ref=message[snapshotField(message,slot)]?.[slot];
             const jobs=pending.get(message)||new Map();pending.set(message,jobs);if(jobs.has(slot))return jobs.get(slot);
             if(ref&&!reassociate)return ref;
             if(!bindingMode())throw Error('含绑定 ID 的 Tag 需要内置角色绑定模式，请编辑本次 Tag');
@@ -79,26 +79,26 @@ export function createCharacterBindingsSession({context,persona,storage,mode,mod
                 await api.prepare({verify:!frozenBindings});assertKey(expectedKey);const captured=expectedKey;
                 if(frozenBindings?.some(b=>!current().entries.some(e=>ownerIdentity(e.archive.owner)===ownerIdentity(b.owner))))throw Error('角色归属已切换，不能使用旧名单');
                 const resolved=resolveBindingPrompt(block.prompt,'nai-diffusion-5-full',frozenBindings??rows());
-                message.miao_nai_image_id??=randomId();
-                const snapshot={schemaVersion:1,prompt:block.prompt,bindings:resolved.used,models:[...models()],identity:identity(),messageId:message.miao_nai_image_id,swipe,bodyIndex:block.bodyIndex};
+                if(!imageMessageId(message))message.ika_image_id=randomId();
+                const snapshot={schemaVersion:1,prompt:block.prompt,bindings:resolved.used,models:[...models()],identity:identity(),messageId:imageMessageId(message),swipe,bodyIndex:block.bodyIndex};
                 const savedRef=await storage.writeSnapshot(snapshot);assertKey(captured);
                 if((message.swipe_id??0)!==swipe||message.mes.slice(0,sourceBlock.start+sourceBlock.raw.length)!==expectedText.slice(0,sourceBlock.start+sourceBlock.raw.length)||!context().chat.includes(message)||message.mes.slice(sourceBlock.start,sourceBlock.start+sourceBlock.raw.length)!==sourceBlock.raw)throw Error('消息、Tag 或分支已切换，未关联绑定快照');
-                (message[SNAPSHOTS_KEY]??={})[slot]={ref:savedRef,prefixHash:sha256Sync(expectedText.slice(0,sourceBlock.start))};
+                (message[snapshotField(message,slot)]??={})[slot]={ref:savedRef,prefixHash:sha256Sync(expectedText.slice(0,sourceBlock.start))};
                 if(chatSettings){
                     const uncertain=unconfirmed.get(message)||new Set();unconfirmed.set(message,uncertain);uncertain.add(slot);
                     try{await context().saveChat();}catch{/* Read-back verifies swallowed or uncertain host saves. */}
-                    await chatSettings.confirmMessage(message,slot,message[SNAPSHOTS_KEY][slot]);uncertain.delete(slot);
-                }else try{await context().saveChat();}catch(error){if(ref)message[SNAPSHOTS_KEY][slot]=ref;else delete message[SNAPSHOTS_KEY][slot];throw error;}
+                    await chatSettings.confirmMessage(message,slot,message[snapshotField(message,slot)][slot]);uncertain.delete(slot);
+                }else try{await context().saveChat();}catch(error){if(ref)message[snapshotField(message,slot)][slot]=ref;else delete message[snapshotField(message,slot)][slot];throw error;}
                 return savedRef;
             })().finally(()=>jobs.delete(slot));jobs.set(slot,promise);return promise;
         },
         async resolve(message,block){
             if(!bindingReferences(block.prompt).length)return undefined;
-            const captured=key(),ref=message[SNAPSHOTS_KEY]?.[snapshotSlot(message.swipe_id??0,block)];
+            const captured=key(),slot=snapshotSlot(message.swipe_id??0,block),ref=message[snapshotField(message,slot)]?.[slot];
             if(!ref||ref.prefixHash!==sha256Sync(message.mes.slice(0,block.start)))throw Error('历史绑定不可还原：此 Tag 没有快照。请编辑该 Tag 或恢复相应资料');
             if(unconfirmed.get(message)?.has(snapshotSlot(message.swipe_id??0,block))){await chatSettings.confirmMessage(message,snapshotSlot(message.swipe_id??0,block),ref);unconfirmed.get(message).delete(snapshotSlot(message.swipe_id??0,block));}
             const snapshot=await storage.readSnapshot(ref.ref);assertKey(captured);
-            if(snapshot.schemaVersion!==1||snapshot.prompt!==block.prompt||snapshot.messageId!==message.miao_nai_image_id||snapshot.swipe!==(message.swipe_id??0)||snapshot.bodyIndex!==block.bodyIndex||!Array.isArray(snapshot.bindings))throw Error('历史绑定快照与当前 Tag 不匹配，请编辑该 Tag 或恢复相应资料');
+            if(snapshot.schemaVersion!==1||snapshot.prompt!==block.prompt||snapshot.messageId!==imageMessageId(message)||snapshot.swipe!==(message.swipe_id??0)||snapshot.bodyIndex!==block.bodyIndex||!Array.isArray(snapshot.bindings))throw Error('历史绑定快照与当前 Tag 不匹配，请编辑该 Tag 或恢复相应资料');
             return snapshot.bindings.map(b=>({...b,enabled:true,archived:false}));
         },
         // The immutable message snapshot proves identity; only confirmed current archives supply content.
@@ -118,7 +118,7 @@ export function createCharacterBindingsSession({context,persona,storage,mode,mod
             resolveBindingPrompt(block.prompt,'nai-diffusion-5-full',verified);
             return verified;
         },
-        async settled(message,block){const slot=snapshotSlot(message.swipe_id??0,block),job=pending.get(message)?.get(slot);if(job)await job;if(unconfirmed.get(message)?.has(slot)){await chatSettings.confirmMessage(message,slot,message[SNAPSHOTS_KEY]?.[slot]);unconfirmed.get(message).delete(slot);}},
+        async settled(message,block){const slot=snapshotSlot(message.swipe_id??0,block),job=pending.get(message)?.get(slot);if(job)await job;if(unconfirmed.get(message)?.has(slot)){await chatSettings.confirmMessage(message,slot,message[snapshotField(message,slot)]?.[slot]);unconfirmed.get(message).delete(slot);}},
     };
     return api;
 }

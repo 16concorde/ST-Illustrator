@@ -23,17 +23,18 @@ export function createImagePresentation(storage){
     function visit(nodes,connected,action){
         for(const node of nodes){
             if(node.nodeType!==1||node.isConnected!==connected)continue;
-            if(node.matches('img[data-miao-original-url]'))action(node);
-            node.querySelectorAll('img[data-miao-original-url]').forEach(action);
+            if(node.matches('img[data-ika-original-url]'))action(node);
+            node.querySelectorAll('img[data-ika-original-url]').forEach(action);
         }
     }
     const observer=new MutationObserver(records=>{for(const r of records){visit(r.removedNodes,false,release);visit(r.addedNodes,true,attach);}});
     observer.observe(document.body,{childList:true,subtree:true});
     return {
+        dispose(){observer.disconnect();visible?.disconnect();visit([document.body],true,release);},
         bind(image,ref,{lazy=false,thumbnail=false}={}){
             if(bindings.get(image)?.ref===ref)return;
             release(image);bindings.set(image,{ref,lazy,thumbnail});
-            image.removeAttribute('src');image.dataset.miaoOriginalUrl=ref;
+            image.removeAttribute('src');image.dataset.miaoOriginalUrl=image.dataset.ikaOriginalUrl=ref;
             if(lazy)image.loading='lazy';
             if(image.isConnected)attach(image);
         },

@@ -1,5 +1,5 @@
 import {validBindingUuid,normalizeOwnerKey,ownerIdentity} from './character-bindings.js';
-export const OWNER_INDEX_FILE='miao-character-owner-index-v2.json';
+export const OWNER_INDEX_FILE='ika-character-owner-index-v2.json';
 export const ownerLocatorKey=target=>JSON.stringify([target.type,normalizeOwnerKey(target.locator)]);
 export function validateOwnerIndex(value){
     if(value?.schemaVersion!==2||!Number.isSafeInteger(value.revision)||!Array.isArray(value.owners)||value.owners.length>10000)throw Error('所属身份索引损坏');

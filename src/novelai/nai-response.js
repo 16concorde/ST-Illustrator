@@ -1,3 +1,4 @@
+import {bytesBase64} from '../platform/byte-encoding.js';
 import {responseDetail,redactErrorText} from '../platform/request-errors.js';
 
 const pngSignature=[137,80,78,71,13,10,26,10];
@@ -7,7 +8,6 @@ export async function unzipNAIPNG(bytes,{loadZip=async()=>{if(!globalThis.JSZip)
     if(!image)throw Error('NAI 返回结果中没有 PNG 图片');
     return image.async('base64');
 }
-export function bytesBase64(bytes){let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(binary);}
 // Called after the response/queue release boundary. Parse errors never retry.
 export async function parseNAIImage(bytes,{unzipPNG,secrets=[]}={}){
     bytes=new Uint8Array(bytes);

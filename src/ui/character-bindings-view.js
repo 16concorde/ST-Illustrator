@@ -4,8 +4,8 @@ import {createBindingSelector} from './character-binding-selector.js';
 import {createBindingOwnerEditor} from './character-binding-editor.js';
 import {createBindingChatView} from './character-binding-chat-view.js';
 const viewMemory=new WeakMap();
-export function createCharacterBindingsView({session,settings,onError}){
-    const management=session.management,chatSettings=session.chatSettings,root=n('section',undefined,'miao-character-bindings');
+export function createCharacterBindingsView({session,settings,onError,confirmAction}){
+    const management=session.management,chatSettings=session.chatSettings,root=n('section',undefined,'ika-character-bindings');
     if(!management||!chatSettings){root.append(n('p','管理服务不可用，请重新加载扩展'));root.dispose=()=>{};return root;}
     const viewScope=management.host.scope(),previousMemory=viewMemory.get(management);
     const memory=previousMemory?.scope===viewScope?previousMemory:{scope:viewScope,drafts:new Map()};viewMemory.set(management,memory);
@@ -15,7 +15,7 @@ export function createCharacterBindingsView({session,settings,onError}){
     const routeKey=r=>r.page==='owner'?JSON.stringify(['owner',r.target.type,r.target.locator]):r.page==='chat'?chatSettings.key({...r.chatRef,cardOwnerId:undefined}):null;
     function draftFor(r){const key=routeKey(r);if(!key)return {};if(!memory.drafts.has(key)){if(memory.drafts.size>=8){const clean=[...memory.drafts].find(([,d])=>!d.dirty);if(!clean)throw Error('已有 8 份未保存草稿，请先保存或放弃后再打开对象');memory.drafts.delete(clean[0]);}memory.drafts.set(key,{defaults:{},values:{}});}return memory.drafts.get(key);}
     const fail=error=>{const status=root.querySelector('[data-management-status]');if(status)status.textContent=error.message;onError(error);};
-    function choose(message,options){if(confirmation)return Promise.resolve('cancel');const returnFocus=document.activeElement,layer=n('section',undefined,'miao-binding-confirm');layer.setAttribute('role','dialog');layer.setAttribute('aria-modal','true');layer.onkeydown=e=>{if(e.key!=='Tab')return;const buttons=[...layer.querySelectorAll('button')],first=buttons[0],last=buttons.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}};layer.setAttribute('aria-label','未保存资料');layer.append(n('p',message));root.append(layer);return new Promise(resolve=>{confirmation=value=>{layer.remove();confirmation=null;if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});resolve(value);};for(const [value,label] of options)action(layer,label,()=>confirmation(value),fail);layer.querySelector('button')?.focus();});}
+    function choose(message,options){if(confirmation)return Promise.resolve('cancel');const returnFocus=document.activeElement,layer=n('section',undefined,'ika-binding-confirm');layer.setAttribute('role','dialog');layer.setAttribute('aria-modal','true');layer.onkeydown=e=>{if(e.key!=='Tab')return;const buttons=[...layer.querySelectorAll('button')],first=buttons[0],last=buttons.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}};layer.setAttribute('aria-label','未保存资料');layer.append(n('p',message));root.append(layer);return new Promise(resolve=>{confirmation=value=>{layer.remove();confirmation=null;if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});resolve(value);};for(const [value,label] of options)action(layer,label,()=>confirmation(value),fail);layer.querySelector('button')?.focus();});}
     async function guardLeave(){try{await (page?.flush?.()??page?.flushPending?.());}catch(error){fail(error);return false;}if(page?.hasFailure?.()){const choice=await choose('保存尚未确认，请重试／查证或继续编辑。',[['retry','重试／查证'],['cancel','继续编辑']]);if(choice!=='retry')return false;try{await page.save();}catch(error){fail(error);return false;}}await persistDrafts();await draftStore.settled();if(confirmation){confirmation('cancel');return false;}const draft=memory.drafts.get(routeKey(route));if(!draft?.dirty)return true;const choice=await choose('有未保存的资料；离开前如何处理？',[['save','保存'],['discard','放弃'],['cancel','继续编辑']]);if(choice==='save'){try{await page.save();await persistDrafts();await draftStore.settled();return !draft.dirty;}catch(error){fail(error);return false;}}if(choice==='discard'){memory.drafts.delete(routeKey(route));await persistDrafts();await draftStore.settled();return true;}return false;}
     async function go(next,{replace=false,parents}={}){if(disposed||navigating)return;navigating=true;try{if(!await guardLeave())return;if(parents)stack=parents;else if(!replace)stack.push({...route});route=next;paint();}finally{navigating=false;}}
     async function enterChats(){
@@ -26,24 +26,24 @@ export function createCharacterBindingsView({session,settings,onError}){
         await go({page:'chat',chatRef:checked.ref},{parents:[{page:'home'},{page:'select',type:'card',forChat:true},{page:'chats',target:checked.ref.target}]});
     }
     function back(){if(confirmation){confirmation('cancel');return true;}if(!stack.length)return false;if(navigating)return true;navigating=true;void (async()=>{try{if(!await guardLeave())return;route=stack.pop();paint();}finally{navigating=false;}})().catch(fail);return true;}
-    const stateChanged=()=>root.dispatchEvent(new CustomEvent('miao-binding-save-state',{bubbles:true}));
+    const stateChanged=()=>root.dispatchEvent(new CustomEvent('ika-binding-save-state',{bubbles:true}));
     function paint(){
-        const token=++epoch;page?.dispose();page=null;root.classList.toggle('miao-binding-selection',['select','chats'].includes(route.page));root.replaceChildren();const status=n('p','','miao-muted');status.dataset.managementStatus='true';root.append(status);
+        const token=++epoch;page?.dispose();page=null;root.classList.toggle('ika-binding-selection',['select','chats'].includes(route.page));root.replaceChildren();const status=n('p','','ika-muted');status.dataset.managementStatus='true';root.append(status);
         try{
             const draft=draftFor(route);
             if(route.page==='home'){
                 if(hostGroup())root.append(n('p','群聊暂不支持绑定生成；仍可管理单个角色卡与用户设定。'));
-                for(const [label,symbol,next] of [['用户设定管理','face-smile',{page:'select',type:'user'}],['角色管理','address-card',{page:'select',type:'card'}],['聊天管理','address-book',null]]){const button=icon(root,label,symbol,()=>next?go(next):enterChats(),fail,{text:true});button.classList.add('miao-binding-nav');button.append(n('span','›','miao-overview-arrow'));}
-                root.append(n('p','使用角色管理功能，需要在「提示词」页面，「通用 Tag 规范及补充」下选择 「管理角色样貌 Tag」。','miao-muted miao-binding-guidance'));
+                for(const [label,symbol,next] of [['用户设定管理','face-smile',{page:'select',type:'user'}],['角色管理','address-card',{page:'select',type:'card'}],['聊天管理','address-book',null]]){const button=icon(root,label,symbol,()=>next?go(next):enterChats(),fail,{text:true});button.classList.add('ika-binding-nav');button.append(n('span','›','ika-overview-arrow'));}
+                root.append(n('p','使用角色管理功能，需要在「提示词」页面，「通用 Tag 规范及补充」下选择 「管理角色样貌 Tag」。','ika-muted ika-binding-guidance'));
                 if(settings.promptConfig?.mode==='external')root.append(n('p','外部世界书模式：可管理资料，内置绑定指令不注入。'));
             }else if(route.page==='select')page=createBindingSelector({management,type:route.type,route,onError:fail,onSelect:target=>{
                 if(route.forChat)go({page:'chats',target});else if(route.previewFor)go({...route.previewFor,page:'chat',previewPersona:target.locator});else go({page:'owner',target});
             }});
             else if(route.page==='owner')page=createBindingOwnerEditor({management,route,draft,onError:fail,onChat:target=>go({page:'chats',target}),onState:stateChanged});
-            else if(['chats','chat'].includes(route.page))page=createBindingChatView({management,chatSettings,route,draft,onState:stateChanged,onError:fail,onSelectChat:chatRef=>go({page:'chat',chatRef}),onOwner:target=>target?go({page:'owner',target}):go({page:'select',type:'user',previewFor:{...route}})});
+            else if(['chats','chat'].includes(route.page))page=createBindingChatView({management,chatSettings,route,draft,confirmAction,onState:stateChanged,onError:fail,onSelectChat:chatRef=>go({page:'chat',chatRef}),onOwner:target=>target?go({page:'owner',target}):go({page:'select',type:'user',previewFor:{...route}})});
 
             if(page)root.append(page.element);
-        }catch(error){fail(error);}root.closest('.miao-panel-body')?.scrollTo({top:0});
+        }catch(error){fail(error);}root.closest('.ika-panel-body')?.scrollTo({top:0});
         if(token!==epoch)return;stateChanged();
     }
     const hostGroup=()=>!!management.host.context().groupId;
@@ -68,7 +68,7 @@ export function createCharacterBindingsView({session,settings,onError}){
             }
             if(changed)paint();
         }
-        if(change.locator)for(const row of root.querySelectorAll('.miao-owner-row'))if(row.dataset.nativeLocator===change.locator){const target={type:change.type,locator:change.locator};const img=row.querySelector('img');if(img)img.src=management.host.thumbnail(target);}
+        if(change.locator)for(const row of root.querySelectorAll('.ika-owner-row'))if(row.dataset.nativeLocator===change.locator){const target={type:change.type,locator:change.locator};const img=row.querySelector('img');if(img)img.src=management.host.thumbnail(target);}
     });
     const scheduleDraft=()=>{clearTimeout(draftTimer);draftTimer=setTimeout(()=>{void persistDrafts();},300);};
     const onVisibility=()=>{if(document.visibilityState==='hidden')void persistDrafts();};

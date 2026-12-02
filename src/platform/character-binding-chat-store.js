@@ -1,10 +1,11 @@
+import {bindingNamespace} from '../profiles/character-bindings.js';
 import {randomId,sha256} from './browser-crypto.js';
 import {validBindingUuid,bindingSwitchKey} from '../profiles/character-bindings.js';
 // ST has no directed namespace update. Store only this plugin's field overrides.
 // The persistent index distinguishes copies; unobserved ambiguous renames fail closed.
 export function createBindingChatStore({storage,host,list,metadata}){
-    const indexName=owner=>`miao-character-chat-index-v1-${owner}.json`;
-    const dataName=(owner,id)=>`miao-character-chat-overrides-v1-${owner}-${id}.json`;
+    const indexName=owner=>`ika-character-chat-index-v1-${owner}.json`;
+    const dataName=(owner,id)=>`ika-character-chat-overrides-v1-${owner}-${id}.json`;
     const valid=index=>{if(index?.schemaVersion!==1||!Array.isArray(index.chats)||index.chats.length>4096||!Number.isSafeInteger(index.revision)||index.chats.some(c=>!validBindingUuid(c.id)||typeof c.fileName!=='string'||typeof c.integrity!=='string')||new Set(index.chats.map(c=>c.id)).size!==index.chats.length)throw Error('聊天定位索引无效，请核对宿主备份');return index;};
     async function locate(ref,meta,{create=false}={}){
         const owner=ref.cardOwnerId;if(!validBindingUuid(owner))throw Error('请先在角色管理中建立此角色卡的资料身份');
@@ -33,14 +34,14 @@ export function createBindingChatStore({storage,host,list,metadata}){
     return {read,async save(state,values,base){
         if(typeof window!=='undefined'&&!globalThis.navigator?.locks)throw Error('当前环境缺少安全写入锁，请使用支持 Web Locks 的 HTTPS 页面保存聊天开关');
         const captured=host.scope(),ref=state.ref,latest=await metadata(ref);if(latest.integrity!==state.integrity)throw Object.assign(Error('聊天身份已改变，草稿保留'),{saveState:'conflict'});
-        if(await sha256(JSON.stringify(latest.extensions?.meow_t2i_bindings??null))!==state.baseHash)throw Object.assign(Error('聊天原始开关已变化，请重新读取比较'),{saveState:'conflict'});
+        if(await sha256(JSON.stringify(latest.extensions?.[bindingNamespace(latest)]??null))!==state.baseHash)throw Object.assign(Error('聊天原始开关已变化，请重新读取比较'),{saveState:'conflict'});
         const entry=await locate(ref,latest,{create:true}),file=dataName(ref.cardOwnerId,entry.id),remote=await storage.readJSON(file);
         if((remote?.hash??null)!==(state.sidecar?.hash??null))throw Object.assign(Error('聊天开关已被其他窗口修改，请保留草稿比较'),{saveState:'conflict'});
         const data=remote?.value??{schemaVersion:1,revision:0,ownerId:ref.cardOwnerId,chatId:entry.id,integrity:latest.integrity,values:{}};
         for(const [key,value] of Object.entries(values)){if(!base.some(row=>bindingSwitchKey(row.owner,row)===key)||typeof value!=='boolean'&&value!=='inherit')throw Error('聊天开关不属于所选对象');data.values[key]=value;}
         data.revision++;if(host.scope()!==captured)throw Error('账户已切换，草稿保留');
         // Check target again immediately before publishing; never rewrite chat messages.
-        const verify=await metadata(ref);if(verify.integrity!==latest.integrity||await sha256(JSON.stringify(verify.extensions?.meow_t2i_bindings??null))!==state.baseHash)throw Object.assign(Error('聊天身份或原开关已变化，请重新读取'),{saveState:'conflict'});const verifiedEntry=await locate(ref,verify);if(verifiedEntry?.id!==entry.id)throw Object.assign(Error('聊天定位已变化，草稿保留'),{saveState:'conflict'});await storage.publishJSON(file,data,state.sidecar?.hash??null);
+        const verify=await metadata(ref);if(verify.integrity!==latest.integrity||await sha256(JSON.stringify(verify.extensions?.[bindingNamespace(verify)]??null))!==state.baseHash)throw Object.assign(Error('聊天身份或原开关已变化，请重新读取'),{saveState:'conflict'});const verifiedEntry=await locate(ref,verify);if(verifiedEntry?.id!==entry.id)throw Object.assign(Error('聊天定位已变化，草稿保留'),{saveState:'conflict'});await storage.publishJSON(file,data,state.sidecar?.hash??null);
         if(host.scope()!==captured)throw Object.assign(Error('账户已切换，保存结果待查证'),{saveState:'unknown'});
         return effective(state.settings,data);
     },async event(change,records){

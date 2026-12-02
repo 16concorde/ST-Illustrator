@@ -1,10 +1,10 @@
 {
-  "display_name": "海女美術大学",
+  "display_name": "鱿鱿绘",
   "loading_order": 110,
   "js": "index.js",
-  "css": "style.css?v=2.5.7",
-  "author": "原作者@NUE 二改@协和式",
-  "version": "2.5.7",
+  "css": "style.css?v=0.3.0",
+  "author": "原作者 @NUE 二改 @协和式",
+  "version": "0.3.0",
   "auto_update": false,
-  "homePage": "https://github.com/16concorde/Meow-Text-to-Image"
+  "homePage": "https://github.com/16concorde/ST-Illustrator"
 }

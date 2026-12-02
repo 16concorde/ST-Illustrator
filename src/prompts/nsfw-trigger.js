@@ -1,5 +1,4 @@
 // Literal, deterministic matching. Never scan assembled prompts or recurse.
-export const legacyNsfwKeywords = Object.freeze(['NSFW','色情','色色','肉棒','小逼','牛子','操','做爱','上床','喘息']);
 // Default list transcribed from the supplied reference image.
 export const defaultNsfwKeywords = Object.freeze(["做爱", "上床", "插入", "口交", "内射", "高潮", "前戏", "自慰", "勃起", "脱光", "含住", "骑上", "湿了", "硬了", "瑟瑟", "涩涩", "色色", "nsfw", "鸡巴", "小穴", "阴道", "小逼", "尿", "阴蒂", "淫水", "爱液", "后穴", "精液", "阴唇", "子宫", "宫口", "屁眼", "G点", "阴茎", "肉棒", "性爱", "缠结", "圆房", "行房", "性交", "肉便器", "操弄", "泄欲", "花穴", "奸"]);
 export function validateNsfwKeywords(keywords) {
@@ -25,5 +24,5 @@ export function getNsfwActivationText(chat, generationType = 'normal') {
     // in chat but excludes it from coreChat. Continue keeps its current reply.
     const tail = messages.at(-1);
     if (['regenerate','swipe'].includes(generationType) && tail && !tail.is_user && !tail.is_system) messages = messages.slice(0,-1);
-    return messages.filter(m => m && !m.is_system && !m.extra?.isSmallSys && !m.extra?.miao_display_only && typeof m.mes === 'string' && m.mes.trim()).slice(-2).map(m => m.mes).join('\n');
+    return messages.filter(m => m && !m.is_system && !m.extra?.isSmallSys && !(m.extra?.ika_display_only??m.extra?.miao_display_only) && typeof m.mes === 'string' && m.mes.trim()).slice(-2).map(m => m.mes).join('\n');
 }

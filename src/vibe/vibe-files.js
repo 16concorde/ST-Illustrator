@@ -1,3 +1,4 @@
+import {bytesBase64} from '../platform/byte-encoding.js';
 import {validateVibeFile,pngVibeData} from './vibe-adapters.js';
 import {vibeImageData,prepareVibePreview} from './vibe-image.js';
 import {importVibeData} from './vibe.js';
@@ -51,9 +52,8 @@ export async function readVibeFiles(files,{loadZip=loadVibeZip,preparePreview=pr
             if(intent==='image'&&!(['image/png','image/jpeg','image/webp'].includes(file.type)||/\.(png|jpe?g|webp)$/i.test(file.name)))throw Error('Vibe 编码请选择 PNG、JPEG 或 WebP 原图');
             if(supported.test(file.name))collect(await validateVibeFile(JSON.parse(await file.text())),basename(file.name),items);
             else if(['image/png','image/jpeg','image/webp'].includes(file.type)||/\.(png|jpe?g|webp)$/i.test(file.name)){
-                const bytes=new Uint8Array(await file.arrayBuffer());let binary='';
-                for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));
-                const image=vibeImageData(btoa(binary)),embedded=intent==='finished'&&image.mime==='image/png'?await pngVibeData(new Blob([bytes],{type:image.mime}),{mode:'encodings'}):null;if(intent==='finished'&&!embedded)throw Error('图片中没有已编码 Vibe，请使用「Vibe 编码」');collect(embedded||{name:basename(file.name),image:image.raw},basename(file.name),items);
+                const bytes=new Uint8Array(await file.arrayBuffer());
+                const image=vibeImageData(bytesBase64(bytes)),embedded=intent==='finished'&&image.mime==='image/png'?await pngVibeData(new Blob([bytes],{type:image.mime}),{mode:'encodings'}):null;if(intent==='finished'&&!embedded)throw Error('图片中没有已编码 Vibe，请使用「Vibe 编码」');collect(embedded||{name:basename(file.name),image:image.raw},basename(file.name),items);
             }else throw Error('请选择 ZIP、Vibe / Bundle / JSON 或 PNG/JPEG/WebP');
         }
     }
@@ -69,5 +69,5 @@ export async function createVibePackage(items,{loadZip=loadVibeZip}={}){
         archive.file(`${String(index+1).padStart(3,'0')}-${name}.naiv4vibe`,text);
     });
     const blob=await archive.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:3},mimeType:'application/zip'});
-    return {blob,name:`喵喵Vibe-${items.length}个.zip`};
+    return {blob,name:`vibe-${items.length}个.zip`};
 }

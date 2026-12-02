@@ -1,3 +1,4 @@
+import {bytesBase64} from '../platform/byte-encoding.js';
 import {prepareVibePreview} from '../vibe/vibe-image.js';
 import {jsonEqual} from '../platform/settings-save.js';
 import {normalizeNAICharacterRequest} from '../prompts/multi-character.js';
@@ -12,7 +13,6 @@ import {varietyBoostSigma,effectiveGuidanceRescale} from '../core/core.js';
 import {connectionSnapshot,assertConnection} from './nai-connection.js';
 import {parseNAIImage,payloadSecrets,requestSummary} from './nai-response.js';
 
-export function base64Bytes(bytes){let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(binary);}
 export function naiPayload(request,references={}){
     request=normalizeNAICharacterRequest(request);
     // NAI character protocol: AI placement, with matching positive/UC order.
@@ -23,7 +23,7 @@ export function naiPayload(request,references={}){
 export function createDirectClient({settings,save,getHeaders,getKey,unzipPNG,fetchImpl=fetch,onDiagnostic=()=>{},runtime,persist=async()=>save(),preparePreview=prepareVibePreview}){
     settings.vibeLibrary??=[];
     let importing=false,pendingIndex=false;const pendingWrites=new Map(),previewReady=new Set(),previewPending=new Map();
-    const filename=id=>{if(!/^[a-f0-9-]{36}$/i.test(id||''))throw Error('无效 Vibe ID');return `miao-vibe-${id}.json`;};
+    const filename=id=>{if(!/^[a-f0-9-]{36}$/i.test(id||''))throw Error('无效 Vibe ID');return `ika-vibe-${id}.json`;};
     const filePath=id=>'/user/files/'+filename(id);
     const st=async(endpoint,body)=>{
         return checkedFetch('vibe-file','/api/files/'+endpoint,{method:'POST',headers:getHeaders(),body:JSON.stringify(body)},{fetchImpl:(url,options)=>hostFetch(url,options,{fetchImpl})});
@@ -36,9 +36,9 @@ export function createDirectClient({settings,save,getHeaders,getKey,unzipPNG,fet
     const write=async(item,{base,retry=false}={})=>{
         pendingWrites.set(item.id,{item:structuredClone(item),base});
         let matches=false;
-        if(retry||base){const response=await fetchImpl(filePath(item.id),{cache:'no-store'});if(response.ok){const remote=await response.json();matches=jsonEqual(remote,item);if((base&&!jsonEqual(remote,base)||retry&&!base)&&!matches)throw Error('Vibe 文件已变化，未覆盖其他页面内容');}}
+        if(retry||base){const response=await fetchImpl(filePath(item.id),{cache:'no-store'});if(!response.ok&&(base||response.status!==404))throw Error('目标 Vibe 状态无法确认');if(response.ok){const remote=await response.json();matches=jsonEqual(remote,item);if((base&&!jsonEqual(remote,base)||retry&&!base)&&!matches)throw Error('Vibe 文件已变化，未覆盖其他页面内容');}}
         if(!matches){
-            const data=base64Bytes(new TextEncoder().encode(JSON.stringify(item))),result=await (await st('upload',{name:filename(item.id),data})).json();
+            const data=bytesBase64(new TextEncoder().encode(JSON.stringify(item))),result=await (await st('upload',{name:filename(item.id),data})).json();
             if('/'+String(result.path).replace(/^\//,'')!==filePath(item.id))throw Error('酒馆返回了意外的 Vibe 文件路径');
         }
         const response=await checkedFetch('vibe-file',filePath(item.id),{cache:'no-store'},{fetchImpl});if(!jsonEqual(await response.json(),item))throw Error('Vibe 文件写入尚未读回确认，请查证保存');
@@ -88,17 +88,32 @@ export function createDirectClient({settings,save,getHeaders,getKey,unzipPNG,fet
 
         information=Number(information);const modelKey=vibeModelKeys[model];
         if(!modelKey||!Number.isFinite(information)||information<0||information>1)throw Error('请选择 V4/V4.5 模型，信息提取量为 0～1');
-        const item=id?await read(id):await preparePreview({name:String(name||'Vibe').slice(0,100),image:stripImage(image),encodings:{}}),key='miao-'+information;
+        const item=id?await read(id):await preparePreview({name:String(name||'Vibe').slice(0,100),image:stripImage(image),encodings:{}}),key='ika-'+information;
         if(!id){if(pendingWrites.size||pendingIndex)throw Error('请先检查上一次保存结果');const cached=await findEncoding({image:item.image,model,information});if(cached)return {cached:true,value:vibeSummary(cached)};if(settings.vibeLibrary.length>=128)throw Error('最多保存 128 个 Vibe');item.id=randomId();}
-        if(item.encodings?.[modelKey]?.[key])return {cached:true,value:vibeSummary(item)};
+        if(Object.values(item.encodings?.[modelKey]??{}).some(v=>v.params?.information_extracted===information&&v.encoding))return {cached:true,value:vibeSummary(item)};
         if(!item.image)throw Error('这个 Vibe 没有原图，无法重新编码');const original=stripImage(item.image);
         const prepared=await prepareNAI('encode-vibe',{image:original,model,information_extracted:information},{...scope,connection});
         return {...prepared,postprocess:async bytes=>{
-            const encoding=base64Bytes(new Uint8Array(bytes));if(!encoding)throw Error('NAI 未返回 Vibe 编码');
+            const encoding=bytesBase64(new Uint8Array(bytes));if(!encoding)throw Error('NAI 未返回 Vibe 编码');
             const latest=id?await read(id):item,base=id?structuredClone(latest):undefined;if(latest.image!==item.image)throw Error('Vibe 原图已改变，编码未覆盖当前文件');(latest.encodings[modelKey]??={})[key]={encoding,params:{information_extracted:information}};return write(latest,{base});
         }};
     };
     return {
+        readMigrationVibe:read,
+        async stageMigrationVibe(item,base){
+            const path=filePath(item.id);
+            const before=await fetchImpl(path,{cache:'no-store'});
+            if(before.ok){
+                const actual=await before.json();
+                if(jsonEqual(actual,item))return;
+                if(!base||!jsonEqual(actual,base))throw Error('目标 Vibe 已变化，请重新比对');
+            }else if(before.status!==404||base)throw Error('目标 Vibe 状态无法确认');
+            const data=bytesBase64(new TextEncoder().encode(JSON.stringify(item)));
+            const result=await (await st('upload',{name:filename(item.id),data})).json();
+            if('/'+String(result.path).replace(/^\//,'')!==path)throw Error('目标 Vibe 写入路径异常');
+            const verified=await fetchImpl(path,{cache:'no-store'});
+            if(!verified.ok||!jsonEqual(await verified.json(),item))throw Error('目标 Vibe 写入未确认，请重新比对');
+        },
         async list(){return structuredClone(settings.vibeLibrary);},
         async findEncoding(input){const item=await findEncoding(input);return item?vibeSummary(item):null;},
         pending:()=>pendingWrites.size+(pendingIndex?1:0),

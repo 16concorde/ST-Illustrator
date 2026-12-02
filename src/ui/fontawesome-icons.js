@@ -1,11 +1,11 @@
-export const defaultFontAwesomeIcon={name:'fa-paw',unicode:'f1b0',family:'solid'};
+export const defaultFontAwesomeIcon={name:'fa-octopus-deploy',unicode:'e082',family:'brands'};
 
 export function validFontAwesomeIcon(icon){
     if(!icon||!/^fa-[a-z0-9-]+$/.test(icon.name)||!['solid','brands'].includes(icon.family)||!/^[a-f0-9]{2,6}$/i.test(icon.unicode))return false;
     const code=parseInt(icon.unicode,16);return code>0&&code<=0x10ffff&&!(code>=0xd800&&code<=0xdfff);
 }
 export function fontAwesomeElement(icon,doc=document){
-    const element=doc.createElement('span');element.className=`miao-fa-icon fa-${icon.family}`;
+    const element=doc.createElement('span');element.className=`ika-fa-icon fa-${icon.family}`;
     element.textContent=String.fromCodePoint(parseInt(icon.unicode,16));element.setAttribute('aria-hidden','true');return element;
 }
 // Parse only glyph declarations, never insert fetched CSS or user input as HTML.
@@ -43,7 +43,7 @@ export async function loadHostIcons(fetchImpl=fetch){
 }
 
 // UI glyphs are host Font Awesome classes, never injected character substitutes.
-export const uiIcons=Object.freeze({close:'xmark',back:'chevron-left',expand:'chevron-right',collapse:'chevron-down',edit:'pencil'});
+export const uiIcons=Object.freeze({close:'xmark',back:'chevron-left',expand:'chevron-right',collapse:'chevron-down',edit:'pencil',more:'ellipsis-vertical',prompt:'file-lines',download:'download',zoom:'magnifying-glass-plus',trash:'trash-can'});
 export function uiIcon(name,doc=document){
     if(!Object.values(uiIcons).includes(name))throw Error('未知界面图标');
     const icon=doc.createElement('i');icon.className='fa-solid fa-'+name;icon.setAttribute('aria-hidden','true');return icon;

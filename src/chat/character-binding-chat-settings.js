@@ -1,5 +1,6 @@
+import {imageMessageId,snapshotField} from './message-fields.js';
 import {createBindingChatStore} from '../platform/character-binding-chat-store.js';
-import {BINDING_NAMESPACE,bindingIdentity,bindingSwitchKey,activeBindings} from '../profiles/character-bindings.js';
+import {bindingNamespace,BINDING_NAMESPACE,bindingIdentity,bindingSwitchKey,activeBindings} from '../profiles/character-bindings.js';
 import {migratedChatSettings} from '../profiles/character-bindings-migration.js';
 import {randomId,sha256} from '../platform/browser-crypto.js';
 
@@ -23,7 +24,7 @@ export async function readBindingChatObjects(response,{find=()=>true,maxObjectBy
 const fileName=value=>{if(typeof value!=='string'||!value||value.length>1024||/[\x00-\x1f/\\]/.test(value))throw Error('聊天文件定位无效');return value;};
 export function createBindingChatSettings({host,management}){
     const knownChats=new Map(),drafts=new Map(),pendingWrites=new Map(),inflightWrites=new Map();let queue=Promise.resolve();
-    const current=()=>{const c=host.context(),card=c.characters?.[c.characterId],chat=c.getCurrentChatId?.()??c.chatId;return !c.groupId&&card?.avatar&&chat?{target:{type:'card',locator:card.avatar,name:card.name},cardOwnerId:card.data?.extensions?.meow_t2i?.ownerId,fileName:String(chat)}:null;};
+    const current=()=>{const c=host.context(),card=c.characters?.[c.characterId],chat=c.getCurrentChatId?.()??c.chatId;return !c.groupId&&card?.avatar&&chat?{target:{type:'card',locator:card.avatar,name:card.name},cardOwnerId:(card.data?.extensions?.ika_t2i??card.data?.extensions?.meow_t2i)?.ownerId,fileName:String(chat)}:null;};
     const key=ref=>JSON.stringify([host.scope(),ref.cardOwnerId??ref.target.locator,ref.fileName]);
     const isCurrent=ref=>{const c=current();return c&&key(c)===key(ref);};
     const handle=ref=>ref.target.locator.endsWith('.png')?host.tt()?.api?.chat?.open?.({kind:'character',characterId:ref.target.locator.slice(0,-4),fileName:ref.fileName}):null;
@@ -45,8 +46,8 @@ export function createBindingChatSettings({host,management}){
             const card=await management.open(ref.target);ref={...ref,cardOwnerId:card.archive.owner.ownerId??ref.cardOwnerId};const users=await management.list('user'),locator=isCurrent(ref)?host.persona():meta.persona??previewPersona;
             const user=locator&&users.find(u=>u.locator===locator),entries=[card];if(user)entries.push(await management.open(user));
             let settings=migratedChatSettings(meta,entries);const stored=useSidecar(ref)?await sidecar.read(ref,meta,settings):null;if(stored)settings=stored.settings;const known=knownChats.get(settings.chatUuid),collision=known&&known!==key(ref);knownChats.set(settings.chatUuid,key(ref));
-            if(pendingWrites.has(key(ref))){if(isCurrent(ref)){const live=host.context().chatMetadata;live.extensions??={};if(meta.extensions?.[BINDING_NAMESPACE])live.extensions[BINDING_NAMESPACE]=structuredClone(meta.extensions[BINDING_NAMESPACE]);else delete live.extensions[BINDING_NAMESPACE];}pendingWrites.delete(key(ref));}
-            return {ref,metadata:meta,entries,settings,sidecar:stored,persona:user||null,collision,baseHash:await sha256(JSON.stringify(meta.extensions?.[BINDING_NAMESPACE]??null)),integrity:meta.integrity??null,scope:captured};
+            if(pendingWrites.has(key(ref))){if(isCurrent(ref)){const live=host.context().chatMetadata;live.extensions??={};if(meta.extensions?.[bindingNamespace(meta)])live.extensions[bindingNamespace(meta)]=structuredClone(meta.extensions[bindingNamespace(meta)]);else delete live.extensions[bindingNamespace(meta)];}pendingWrites.delete(key(ref));}
+            return {ref,metadata:meta,entries,settings,sidecar:stored,persona:user||null,collision,baseHash:await sha256(JSON.stringify(meta.extensions?.[bindingNamespace(meta)]??null)),integrity:meta.integrity??null,scope:captured};
         },
         rows(state){const meta={extensions:{[BINDING_NAMESPACE]:state.settings}};return activeBindings(state.entries.map(e=>e.archive),meta);},
         save(state,values){const captured=host.scope(),targetKey=key(state.ref),job=queue.then(async()=>{
@@ -55,37 +56,37 @@ export function createBindingChatSettings({host,management}){
             const ref=await resolveRef(state.ref);let live=isCurrent(ref),h=handle(ref);
             if(useSidecar(ref)){try{const saved=await sidecar.save({...state,ref},values,api.rows(state));pendingWrites.delete(key(ref));drafts.delete(key(ref));return {...await api.read(ref),settings:saved};}catch(error){if(['unknown','unconfirmed'].includes(error.saveState))pendingWrites.set(key(ref),true);throw error;}}
             if(!live&&!h?.metadata?.setExtension)throw Error('当前宿主缺少定向保存能力，草稿保留');
-            const latest=await metadata(ref);if((latest.integrity??null)!==state.integrity||await sha256(JSON.stringify(latest.extensions?.[BINDING_NAMESPACE]??null))!==state.baseHash)throw Object.assign(Error('聊天元数据已改变，请保留草稿并重新读取比较'),{saveState:'conflict'});
+            const latest=await metadata(ref);if((latest.integrity??null)!==state.integrity||await sha256(JSON.stringify(latest.extensions?.[bindingNamespace(latest)]??null))!==state.baseHash)throw Object.assign(Error('聊天元数据已改变，请保留草稿并重新读取比较'),{saveState:'conflict'});
             const next=structuredClone(state.settings);if(state.collision)next.chatUuid=randomId();
             for(const entry of state.entries){if(!entry.archive.owner.ownerId&&entry.archive.bindings.length)throw Error('所属身份尚未迁移，不能保存覆盖');}
             for(const row of api.rows(state)){const k=bindingSwitchKey(row.owner,row),v=values[k];if(v==='inherit')delete next.values[k];else if(typeof v==='boolean')next.values[k]=v;}
             if(host.scope()!==captured)throw Error('账户已改变，未写入开关');
             pendingWrites.set(key(ref),next);
-            if(h?.metadata?.setExtension){try{await h.metadata.setExtension({namespace:BINDING_NAMESPACE,value:next});}catch{/* Verify the directed result below. */}}else if(live){
+            if(h?.metadata?.setExtension){try{await h.metadata.setExtension({namespace:bindingNamespace(latest),value:next});}catch{/* Verify the directed result below. */}}else if(live){
                 if(!isCurrent(ref)||host.scope()!==captured)throw Error('当前聊天已改变，未写入开关');
-                const c=host.context();c.chatMetadata.extensions??={};c.chatMetadata.extensions[BINDING_NAMESPACE]=next;
+                const c=host.context();c.chatMetadata.extensions??={};c.chatMetadata.extensions[bindingNamespace(latest)]=next;
                 if(!isCurrent(ref)||host.scope()!==captured)throw Object.assign(Error('当前聊天已改变，原保存结果待查证'),{saveState:'unknown'});try{await c.saveMetadata();}catch{/* Read-back decides whether the write actually completed. */}
             }
             if(host.scope()!==captured)throw Object.assign(Error('账户已改变，原写入结果待查证'),{saveState:'unknown'});
             let confirmed;try{confirmed=await metadata(ref);}catch{throw Object.assign(Error('聊天开关保存结果未知，请保留草稿并查证'),{saveState:'unknown'});}
-            if(JSON.stringify(confirmed.extensions?.[BINDING_NAMESPACE])!==JSON.stringify(next)){if(isCurrent(ref)){const liveMeta=host.context().chatMetadata;if(confirmed.extensions?.[BINDING_NAMESPACE])liveMeta.extensions[BINDING_NAMESPACE]=structuredClone(confirmed.extensions[BINDING_NAMESPACE]);else delete liveMeta.extensions[BINDING_NAMESPACE];}pendingWrites.delete(key(ref));throw Error('聊天开关尚未保存：读回内容不一致，草稿已保留');}
+            if(JSON.stringify(confirmed.extensions?.[bindingNamespace(confirmed)])!==JSON.stringify(next)){if(isCurrent(ref)){const liveMeta=host.context().chatMetadata;if(confirmed.extensions?.[bindingNamespace(confirmed)])liveMeta.extensions[bindingNamespace(latest)]=structuredClone(confirmed.extensions[bindingNamespace(confirmed)]);else delete liveMeta.extensions[bindingNamespace(latest)];}pendingWrites.delete(key(ref));throw Error('聊天开关尚未保存：读回内容不一致，草稿已保留');}
             pendingWrites.delete(key(ref));
-            if(isCurrent(ref)){const liveMeta=host.context().chatMetadata;liveMeta.extensions??={};liveMeta.extensions[BINDING_NAMESPACE]=structuredClone(next);}
+            if(isCurrent(ref)){const liveMeta=host.context().chatMetadata;liveMeta.extensions??={};liveMeta.extensions[bindingNamespace(latest)]=structuredClone(next);}
             drafts.delete(key(ref));knownChats.set(next.chatUuid,key(ref));return {...state,metadata:confirmed,settings:next,baseHash:await sha256(JSON.stringify(next)),collision:false};
         });inflightWrites.set(targetKey,job);job.finally(()=>{if(inflightWrites.get(targetKey)===job)inflightWrites.delete(targetKey);}).catch(()=>{});queue=job.catch(()=>{});return job;},
         async confirmMessage(message,slot,value){
-            const ref=current();if(!ref)throw Error('没有可确认保存的当前聊天');const id=message.miao_nai_image_id;
+            const ref=current();if(!ref)throw Error('没有可确认保存的当前聊天');const id=imageMessageId(message);
             const h=handle(ref);let found;
             if(h?.history?.tail&&h.history.before){
                 let page=await h.history.tail({limit:20}),bytes=0;
                 for(let batch=0;batch<100;batch++){
                     if(!Array.isArray(page.messages))throw Error('宿主聊天分页格式无效');
                     bytes+=new TextEncoder().encode(JSON.stringify(page.messages)).length;if(bytes>32*1024*1024)throw Error('聊天分页读回超过验证预算，未发送生图');
-                    found=page.messages.find(item=>item?.miao_nai_image_id===id);if(found||!page.hasMoreBefore)break;
+                    found=page.messages.find(item=>imageMessageId(item)===id);if(found||!page.hasMoreBefore)break;
                     page=await h.history.before(page,{limit:20});
                 }
-            }else found=await fetchObjects(ref,{find:item=>item.miao_nai_image_id===id});
-            if(!found||JSON.stringify(found.miaoCharacterSnapshots?.[slot])!==JSON.stringify(value))throw Error('历史绑定引用尚未保存：宿主读回未确认，已阻止生图');
+            }else found=await fetchObjects(ref,{find:item=>imageMessageId(item)===id});
+            if(!found||JSON.stringify(found[snapshotField(found,slot)]?.[slot])!==JSON.stringify(value))throw Error('历史绑定引用尚未保存：宿主读回未确认，已阻止生图');
         },
         async effectiveMetadata(entries){const ref=current();if(!ref)return host.context().chatMetadata;const state=await api.read(ref);return {extensions:{[BINDING_NAMESPACE]:state.settings}};},
         async confirmCurrentOverrides(entries,values){const ref=current();if(!ref)throw Error('请先打开聊天');const state=await api.read(ref);state.entries=entries;return api.save(state,values);},

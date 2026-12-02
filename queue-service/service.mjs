@@ -9,7 +9,7 @@ export function createQueueServer({queue=new LeaseQueue(),maintenance=false}={})
         if(req.method==='OPTIONS'){res.writeHead(204);res.end();return;}
         res.setHeader('Content-Type','application/json; charset=utf-8');
         try{
-            if(req.method==='GET'&&req.url==='/'){res.end(JSON.stringify({name:'海女美術大学队列',ready:true,privacy:'只接收 Key 指纹，不接收 Key、提示词或图片'}));return;}
+            if(req.method==='GET'&&req.url==='/'){res.end(JSON.stringify({name:'鱿鱿绘队列',ready:true,privacy:'只接收 Key 指纹，不接收 Key、提示词或图片'}));return;}
             if(req.method==='GET'&&req.url==='/ping'){res.end(JSON.stringify({ready:true,version:'0.7.0',capabilities:maintenance?[]:queueCapabilities,...(maintenance?{maintenance:true}:{})}));return;}
             if(req.method!=='POST'){res.writeHead(405);res.end(JSON.stringify({error:'Use POST'}));return;}
             const chunks=[];let size=0;for await(const part of req){size+=part.length;if(size>8192)throw new Error('请求过大');chunks.push(part);}

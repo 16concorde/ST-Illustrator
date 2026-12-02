@@ -7,7 +7,7 @@ export function reportNAIFailure(error,{phase,source,protocol,httpStatus,runtime
     if(error.responseBodyFailure)phase='body';
     const status=Number.isInteger(error.status)&&error.status>=100?error.status:Number.isInteger(error.responseStatus)&&error.responseStatus>=100?error.responseStatus:Number.isInteger(httpStatus)&&httpStatus>=100?httpStatus:null;
     const name=['TypeError','TimeoutError','AbortError'].includes(error.name)?error.name:'Error';
-    const code=error.localGenerationTimeout?'MEWO_NAI_LOCAL_TIMEOUT':status&&phase==='fetch'?`MEWO_CUSTOM_HTTP_${status}`:phase==='body'?'MEWO_CUSTOM_RESPONSE_BODY':phase==='parse'?'MEWO_CUSTOM_IMAGE_FORMAT':phase==='prepared'?'MEWO_CUSTOM_PRE_SEND':name==='AbortError'?'MEWO_CUSTOM_ABORTED':runtime.tt&&runtime.ios&&protocol==='http:'?'MEWO_CUSTOM_IOS_HTTP_NO_RESPONSE':'MEWO_CUSTOM_NETWORK_NO_RESPONSE';
+    const code=error.localGenerationTimeout?'IKA_NOVELAI_LOCAL_TIMEOUT':status&&phase==='fetch'?`IKA_CUSTOM_HTTP_${status}`:phase==='body'?'IKA_CUSTOM_RESPONSE_BODY':phase==='parse'?'IKA_CUSTOM_IMAGE_FORMAT':phase==='prepared'?'IKA_CUSTOM_PRE_SEND':name==='AbortError'?'IKA_CUSTOM_ABORTED':runtime.tt&&runtime.ios&&protocol==='http:'?'IKA_CUSTOM_IOS_HTTP_NO_RESPONSE':'IKA_CUSTOM_NETWORK_NO_RESPONSE';
     error.diagnosticCode=code;
     error.message+=`\n诊断码：${code}`;
     if(status&&phase!=='fetch')error.message+=`\n已收到 HTTP ${status}；失败阶段：${phase}。`;

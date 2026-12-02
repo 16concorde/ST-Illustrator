@@ -1,10 +1,10 @@
-import {blobBase64,localImagePath,thumbnailURL,createThumbnails} from './image-thumbnails.js';
+import {blobBase64,localImagePath,thumbnailURL,thumbnailFolder,createThumbnails} from './image-thumbnails.js';
 import {archiveImageURL} from './image-archives.js';
 import {sha256} from '../platform/browser-crypto.js';
 
 export function createFolderStorage({fetchImage,saveImage,list,post,warn=()=>{}}){
     const thumbnails=createThumbnails({fetchImage,saveImage});
-    const metadataName=async url=>'meow-image-'+await sha256(localImagePath(url))+'.json';
+    const metadataName=async url=>(localImagePath(url).split('/').pop().startsWith('ika-')?'ika-image-':'meow-image-')+await sha256(localImagePath(url))+'.json';
     async function removeFile(endpoint,path,optional=false){
         const res=await post(endpoint,{path});
         if(!res.ok&&!(optional&&res.status===404))throw Error('文件删除失败 HTTP '+res.status);
@@ -24,7 +24,7 @@ export function createFolderStorage({fetchImage,saveImage,list,post,warn=()=>{}}
                 if(probe?.status===404)await removeFile('files/delete','user/files/'+name,true);
                 throw error;
             }
-            try{await saveImage(await blobBase64(thumbnail),'miao-nai-thumbnails',(await thumbnailURL(url)).split('/').pop().slice(0,-4),'jpg');}
+            try{await saveImage(await blobBase64(thumbnail),thumbnailFolder(url),(await thumbnailURL(url)).split('/').pop().slice(0,-4),'jpg');}
             catch{warn('原图已保存，缩略图可在图库中补建');}
             return url;
         },

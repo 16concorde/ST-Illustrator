@@ -22,7 +22,7 @@ export function migrateConnection(settings,{newInstallation=false}={}){
     }
     if(settings.customEndpointModesVersion!==1){settings.customEndpointModesVersion=1;changed=true;}
 
-    for(const [key,value] of [['customGenerationURL',''],['customEncodeURL',''],['customKeyHash',''],['rememberCustomKey',false],['connectionRevision',0]]){
+    for(const [key,value] of [['customGenerationURL',''],['customEncodeURL',''],['customKeyHash',''],['connectionRevision',0]]){
         if(settings[key]===undefined){settings[key]=value;changed=true;}
     }
     return changed||migrated;
@@ -156,7 +156,7 @@ export async function saveCustomConnection({settings,vault,input,generationURL,e
     const key=String(input||'').trim()||await vault.get();
     if(!key)throw Error('请填写自定义接口 API Key');
     const hash=await fingerprint(key);
-    await vault.set(key,!!settings.rememberCustomKey);
+    await vault.set(key);
     if(settings.customGenerationURL!==generationURL||settings.customEncodeURL!==encodeURL||settings.customGenerationURLMode!==generationURLMode||settings.customEncodeURLMode!==encodeURLMode||settings.customKeyHash!==hash)settings.connectionRevision=(settings.connectionRevision||0)+1;
     settings.customGenerationURL=generationURL;settings.customEncodeURL=encodeURL;settings.customGenerationURLMode=generationURLMode;settings.customEncodeURLMode=encodeURLMode;settings.customEndpointModesVersion=1;settings.customKeyHash=hash;save();
 }

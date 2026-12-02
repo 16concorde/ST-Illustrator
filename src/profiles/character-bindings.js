@@ -1,8 +1,10 @@
+import {savedField} from '../chat/message-fields.js';
 import {randomId} from '../platform/browser-crypto.js';
 
 export const BINDING_LIMITS=Object.freeze({count:100,text:16000,name:160,aliases:20,bytes:4*1024*1024});
-export const SWITCH_KEY='miaoCharacterSwitchOverrides';
-export const BINDING_NAMESPACE='meow_t2i_bindings';
+export const switchField=metadata=>savedField(metadata,'ikaCharacterSwitchOverrides','miaoCharacterSwitchOverrides');
+export const BINDING_NAMESPACE='ika_t2i_bindings';
+export const bindingNamespace=metadata=>savedField(metadata?.extensions,BINDING_NAMESPACE,'meow_t2i_bindings');
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 export const validBindingUuid=value=>typeof value==='string'&&uuid.test(value);
 export function normalizeOwnerKey(value){
@@ -59,7 +61,7 @@ export function editBinding(archive,changes,id,{newUuid}={}){
 }
 export function bindingSwitchKey(owner,b){return owner.ownerId?JSON.stringify([owner.ownerId,b.uuid]):JSON.stringify([owner.type,owner.stableKey,b.uuid]);}
 export function activeBindings(archives,metadata={}){
-    const modern=metadata?.extensions?.[BINDING_NAMESPACE],overrides=modern?.schemaVersion===2?modern.values||{}:metadata?.[SWITCH_KEY]?.schemaVersion===1?metadata[SWITCH_KEY].values||{}:{};
+    const modern=metadata?.extensions?.[bindingNamespace(metadata)],overrides=modern?.schemaVersion===2?modern.values||{}:metadata?.[switchField(metadata)]?.schemaVersion===1?metadata[switchField(metadata)].values||{}:{};
     return archives.flatMap(a=>a.bindings.map(b=>{let override=overrides[bindingSwitchKey(a.owner,b)];if(modern?.schemaVersion!==2&&a.owner.ownerId)for(const old of a.legacyKeys||[a.migration?.sourceOwnerKey].filter(Boolean)){const v=overrides[JSON.stringify([a.owner.type,old,b.uuid])];if(typeof v==='boolean'){override=v;break;}}return {...b,owner:a.owner,enabled:typeof override==='boolean'?override:b.defaultEnabled,source:typeof override==='boolean'?'chat':'global'};})).filter(b=>!b.archived);
 }
 export function bindingRoster(bindings){

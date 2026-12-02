@@ -3,7 +3,7 @@ import {buildRequest} from '../core/core.js';
 import {randomId} from '../platform/browser-crypto.js';
 import {selectVibes} from '../vibe/vibe.js';
 
-export const SAMPLE_PROMPT=`a  girl, (16-year-old:1.1),(flat breasts:0.7)
+const previousSamplePrompt=`a  girl, (16-year-old:1.1),(flat breasts:0.7)
 
 (white hair:1.3),  (waist-length hair:1.1),
 (slightly messy hair:0.5), (long uneven bangs:1.3),(split bangs:1.1),hair down,
@@ -13,6 +13,12 @@ export const SAMPLE_PROMPT=`a  girl, (16-year-old:1.1),(flat breasts:0.7)
 (Grey-blue eyes:1.2), ​:3,
 
 (gray-blue striped sweater:1.3), Loose-fitting sweater,black shorts,(horizontal stripes:1.2),​(dark blue ribbon choker:0.4),`;
+export const SAMPLE_PROMPT=`masterpiece, best quality, amazing quality, very aesthetic, 2girls, duo, full body, splatoon, squid sisters, idol duo, concert stage, colorful lighting, lively performance, dynamic pose, looking at viewer, detailed background, neon lights, ink splashes, stylish composition, clean lineart, anime coloring, no text
+| callie (splatoon), cheerful, energetic, bright smile, playful pose, idol performance
+| marie (splatoon), calm, elegant, composed smile, slightly smug, graceful pose, idol performance`;
+export function resolveSamplePrompt(saved){
+    return saved==null||saved===previousSamplePrompt?SAMPLE_PROMPT:saved;
+}
 export function ensureProfileIds(profiles){
     // IDs route pending jobs; assigning one must never discard a saved image.
     // Explicit UI copies clear their own preview before they reach this helper.
@@ -20,7 +26,7 @@ export function ensureProfileIds(profiles){
 }
 export function moveProfile(settings,id,offset){
     const list=settings.profiles,from=list.findIndex(profile=>profile.id===id),to=from+offset;
-    if(from<0||![-1,1].includes(offset)||to<0||to>=list.length)return false;
+    if(from<0||!Number.isInteger(offset)||offset===0||to<0||to>=list.length)return false;
     const active=list[settings.active],[profile]=list.splice(from,1);list.splice(to,0,profile);settings.active=Math.max(0,list.indexOf(active));return true;
 }
 export function planProfileRemoval(settings,ids){

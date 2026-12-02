@@ -3,11 +3,13 @@ tests/response.bin
 node_modules/
 *.log
 .env
+/AGENTS.md
 
 .wrangler/
 
-# Local work records stay private; only the listed user guides are public.
+# Only the listed guides and the maintained interface reference are versioned.
 /docs/*
+!/docs/INTERFACES.md
 !/docs/ARCHIVES.md
 !/docs/CONNECTIONS.md
 !/docs/QUEUE.md

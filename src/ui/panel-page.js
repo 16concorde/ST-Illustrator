@@ -9,21 +9,21 @@ export function showPanelPage(content,{parent,kind='image',closeLabel='返回',o
     const scroll=[...mount.querySelectorAll('*')].filter(el=>el.scrollTop||el.scrollLeft).map(el=>[el,el.scrollTop,el.scrollLeft]);
     const old={classes:parent.className,page:parent.getAttribute('data-panel-page'),controls:parent.getAttribute('data-controls-visible'),label:parent.getAttribute('aria-label'),sizes:['width','height'].map(key=>[key,parent.style.getPropertyValue(key),parent.style.getPropertyPriority(key)])};
     const rect=parent.getBoundingClientRect();for(const node of oldNodes)fragment.append(node);
-    const types={image:['miao-image-viewer-dialog','图片预览'],parameters:['miao-image-parameters-dialog','图片参数'],icons:['miao-icon-picker-dialog','选择悬浮图标'],export:['miao-batch-export-dialog','批量保存图片']},type=types[kind]||types.parameters;
+    const types={image:['ika-image-viewer-dialog','图片预览'],parameters:['ika-image-parameters-dialog','图片参数'],icons:['ika-icon-picker-dialog','选择悬浮图标'],export:['ika-batch-export-dialog','批量保存图片']},type=types[kind]||types.parameters;
     parent.classList.remove(...Object.values(types).map(([name])=>name));
     parent.classList.add(type[0]);parent.dataset.panelPage=kind;parent.setAttribute('aria-label',type[1]);
-    if(!parent.matches('.miao-settings-dialog')){
+    if(!parent.matches('.ika-settings-dialog')){
         parent.style.setProperty('width',`min(${rect.width}px,calc(100vw - 24px))`,'important');
         parent.style.setProperty('height',`min(${rect.height}px,calc(100dvh - 24px))`,'important');
     }
     const body=doc.createElement('div'),controls=doc.createElement('div'),close=doc.createElement('button');
-    body.className='popup-content miao-panel-page-content';controls.className='miao-page-controls';close.className='miao-button';close.type='button';
+    body.className='popup-content ika-panel-page-content';controls.className='ika-page-controls';close.className='ika-button';close.type='button';
     close.textContent=kind==='image'?'×':closeLabel;close.setAttribute('aria-label',kind==='image'?'关闭预览':closeLabel);
     controls.append(close);body.append(content);mount.append(body,controls);
     return new Promise((resolve,reject)=>{
         let done=false;const state={finish};stack.push(state);const previousBack=win.__TAURITAVERN_HANDLE_BACK__;
         const top=()=>stack.at(-1)===state;
-        const back=()=>{if(!top())return previousBack?.();if(parent.querySelector('.miao-confirmation-layer'))parent.dispatchEvent(new win.Event('cancel',{cancelable:true}));else finish();return true;};
+        const back=()=>{if(!top())return previousBack?.();if(parent.querySelector('.ika-confirmation-layer'))parent.dispatchEvent(new win.Event('cancel',{cancelable:true}));else finish();return true;};
         function finish(error){
             if(done)return;while(!top())stack.at(-1).finish();done=true;
             observer.disconnect();doc.removeEventListener('keydown',key,true);parent.removeEventListener('cancel',cancel,true);parent.removeEventListener('close',closed);
@@ -36,9 +36,9 @@ export function showPanelPage(content,{parent,kind='image',closeLabel='返回',o
             if(previous?.isConnected&&!previous.closest('[inert]'))previous.focus({preventScroll:true});
             if(error)reject(error);else resolve(1);
         }
-        const closed=()=>finish(),cancel=event=>{if(!top()||parent.querySelector('.miao-confirmation-layer')||event.target?.closest?.('dialog')&&event.target.closest('dialog')!==parent)return;event.preventDefault();event.stopImmediatePropagation();finish();};
+        const closed=()=>finish(),cancel=event=>{if(!top()||parent.querySelector('.ika-confirmation-layer')||event.target?.closest?.('dialog')&&event.target.closest('dialog')!==parent)return;event.preventDefault();event.stopImmediatePropagation();finish();};
         const key=event=>{
-            if(!top()||parent.querySelector('.miao-confirmation-layer')||event.target?.closest?.('dialog')&&event.target.closest('dialog')!==parent)return;
+            if(!top()||parent.querySelector('.ika-confirmation-layer')||event.target?.closest?.('dialog')&&event.target.closest('dialog')!==parent)return;
             if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();finish();}
             else if(event.key==='Tab'){
                 const items=[...mount.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),textarea:not(:disabled),[tabindex="0"]')].filter(el=>el.getClientRects().length&&!el.closest('[hidden]'));

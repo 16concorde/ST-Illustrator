@@ -1,19 +1,22 @@
+import {setThemeSize} from './theme-names.js';
 import {bindButtonPress} from './button-press.js';
 const activeViewers=new WeakMap();
 
 // TT content viewers use a page layer, avoiding the host's native modal lifecycle.
-export function showPagePopup(content,{parent,onOpen,onClosing,fillParent=false,closeLabel='完成'}={}){
+export function showPagePopup(content,{parent,uiTheme,onOpen,onClosing,fillParent=false,closeLabel='完成'}={}){
     const doc=content.ownerDocument;
     // A second viewer replaces the first before capturing inert/scroll state.
     // Otherwise out-of-order closes can leave the entire page inert on TT.
     const scope=parent||doc;activeViewers.get(scope)?.();
     const win=doc.defaultView,previous=doc.activeElement;
     const make=(tag,cls)=>{const element=doc.createElement(tag);element.className=cls;return element;};
-    const settings=content.matches('.miao-settings');
-    const layer=make('div','miao-page-overlay'),card=make(settings?'dialog':'section',settings?'popup miao-page-popup miao-settings-dialog':'popup miao-page-popup miao-content-dialog');
+    const settings=content.matches('.ika-settings');
+    const layer=make('div','ika-page-overlay'),card=make(settings?'dialog':'section',settings?'popup ika-page-popup ika-settings-dialog':'popup ika-page-popup ika-content-dialog');
+    const appearance=parent?.closest('[data-ika-ui-theme]')?.dataset.ikaUiTheme||content.dataset.ikaUiTheme||uiTheme;
+    if(appearance)card.dataset.ikaUiTheme=appearance;
     if(settings)card.setAttribute('open','');
-    card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label',settings?'海女美術大学':content.querySelector('h3')?.textContent||'图片预览');card.tabIndex=-1;
-    const body=make('div','popup-content'),controls=make('div','miao-page-controls'),close=make('button','miao-button');
+    card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label',settings?'鱿鱿绘':content.querySelector('h3')?.textContent||'图片预览');card.tabIndex=-1;
+    const body=make('div','popup-content'),controls=make('div','ika-page-controls'),close=make('button','ika-button');
     close.type='button';close.textContent=fillParent?'×':closeLabel;close.setAttribute('aria-label',closeLabel==='取消'?'取消选择':'关闭预览');controls.append(close);body.append(content);
     if(settings){const wrapper=make('div','popup-body');wrapper.append(body);card.append(wrapper);}else card.append(body,controls);layer.append(card);
     const mount=parent?.querySelector('.popup-body')||parent||doc.body,nested=mount!==doc.body;
@@ -28,14 +31,14 @@ export function showPagePopup(content,{parent,onOpen,onClosing,fillParent=false,
     const overflow=doc.body.style.overflow;if(!nested)doc.body.style.overflow='hidden';
     mount.append(layer);
     const viewport=win.visualViewport;
-    const fit=()=>{if(nested)return;for(const [name,value] of Object.entries({left:viewport?.offsetLeft||0,top:viewport?.offsetTop||0,width:viewport?.width||win.innerWidth,height:viewport?.height||win.innerHeight}))layer.style.setProperty('--miao-page-'+name,value+'px');};
+    const fit=()=>{if(nested)return;for(const [name,value] of Object.entries({left:viewport?.offsetLeft||0,top:viewport?.offsetTop||0,width:viewport?.width||win.innerWidth,height:viewport?.height||win.innerHeight}))setThemeSize(layer,'page-'+name,value+'px');};
     fit();viewport?.addEventListener('resize',fit);viewport?.addEventListener('scroll',fit);win.addEventListener('resize',fit);
     return new Promise((resolve,reject)=>{
         let done=false,closing=false;
         const requestClose=()=>{if(done||closing)return;if(typeof onClosing!=='function'){finish();return;}closing=true;return Promise.resolve(onClosing()).then(allowed=>{if(allowed!==false)finish();}).finally(()=>{closing=false;});};
         // Hardware back closes this viewer first; leave the host bridge intact afterward.
         const previousBack=win.__TAURITAVERN_HANDLE_BACK__;
-        const back=()=>{if(!done&&layer.isConnected){if(card.querySelector('.miao-confirmation-layer'))card.dispatchEvent(new win.Event('cancel',{cancelable:true}));else if(!settings||!content.querySelector('.miao-character-bindings')?.back?.())requestClose();return true;}return previousBack?.();};
+        const back=()=>{if(!done&&layer.isConnected){if(card.querySelector('.ika-confirmation-layer'))card.dispatchEvent(new win.Event('cancel',{cancelable:true}));else if(!settings||!content.querySelector('.ika-character-bindings')?.back?.())requestClose();return true;}return previousBack?.();};
         const finish=error=>{
             if(done)return;done=true;observer.disconnect();doc.removeEventListener('keydown',key,true);parent?.removeEventListener('close',parentClosed);
             card.dispatchEvent(new win.Event('close'));
@@ -48,12 +51,12 @@ export function showPagePopup(content,{parent,onOpen,onClosing,fillParent=false,
             if(error)reject(error);else resolve(1);
         };
         const parentClosed=()=>finish();
-        let backdropDown=false;const backdropStart=event=>{backdropDown=event.target===layer;},backdropEnd=event=>{const close=backdropDown&&event.target===layer;backdropDown=false;if(close&&!card.querySelector('.miao-prompt-editor,.miao-confirmation-layer,.miao-binding-confirm')&&!activeViewers.has(card))void requestClose();};layer.addEventListener('pointerdown',backdropStart);layer.addEventListener('pointerup',backdropEnd);
+        let backdropDown=false;const backdropStart=event=>{backdropDown=event.target===layer;},backdropEnd=event=>{const close=backdropDown&&event.target===layer;backdropDown=false;if(close&&!card.querySelector('.ika-prompt-editor,.ika-confirmation-layer,.ika-binding-confirm')&&!activeViewers.has(card))void requestClose();};layer.addEventListener('pointerdown',backdropStart);layer.addEventListener('pointerup',backdropEnd);
         const key=event=>{
             if(card.dataset.panelPage)return;
             if(activeViewers.has(card))return;
-            if(card.querySelector('.miao-confirmation-layer'))return;
-            if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();if(!settings||!content.querySelector('.miao-character-bindings')?.back?.())void requestClose();}
+            if(card.querySelector('.ika-confirmation-layer'))return;
+            if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();if(!settings||!content.querySelector('.ika-character-bindings')?.back?.())void requestClose();}
             else if(event.key==='Tab'){
                 const items=[...card.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),textarea:not(:disabled),[tabindex="0"]')].filter(element=>!element.closest('[hidden]')&&element.getClientRects().length);
                 const first=items[0],last=items.at(-1);
@@ -64,6 +67,6 @@ export function showPagePopup(content,{parent,onOpen,onClosing,fillParent=false,
         activeViewers.set(scope,()=>finish());
         win.__TAURITAVERN_HANDLE_BACK__=back;
         doc.addEventListener('keydown',key,true);parent?.addEventListener('close',parentClosed);bindButtonPress(close,()=>requestClose());
-        try{onOpen?.({dlg:card,completeAffirmative:()=>requestClose()});(settings?content.querySelector('.miao-drawer-close'):content.querySelector('[data-initial-focus]')||close)?.focus({preventScroll:true});}catch(error){finish(error);}
+        try{onOpen?.({dlg:card,completeAffirmative:()=>requestClose()});(settings?content.querySelector('.ika-drawer-close'):content.querySelector('[data-initial-focus]')||close)?.focus({preventScroll:true});}catch(error){finish(error);}
     });
 }

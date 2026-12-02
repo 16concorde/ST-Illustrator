@@ -4,7 +4,7 @@ export async function decodeImage(blob){
     try{return await new Promise((resolve,reject)=>{image.onload=()=>resolve(image);image.onerror=()=>reject(Error('无法读取图片，请重新下载'));image.src=url;});}
     finally{URL.revokeObjectURL(url);}
 }
-export async function prepareImageExport(blob,name='miao-image.png',format='png'){
+export async function prepareImageExport(blob,name='ika-image.png',format='png'){
     if(format!=='jpg')return {blob,name};
     const image=await decodeImage(blob),canvas=document.createElement('canvas');
     try{

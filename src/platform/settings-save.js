@@ -84,9 +84,3 @@ export function createSettingsSaveCoordinator({saveNow,source,event,timeoutMs=30
     }
     return {submit,dispose(){disposed=true;for(const tx of [...transactions])cancel(tx,'cancelled');unlisten();}};
 }
-
-// Standalone compatibility wrapper; long-lived extension transactions use the shared coordinator.
-export async function persistHostSettings(options){
-    const coordinator=createSettingsSaveCoordinator(options);
-    try{return await coordinator.submit(options);}finally{coordinator.dispose();}
-}

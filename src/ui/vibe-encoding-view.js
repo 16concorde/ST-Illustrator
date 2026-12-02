@@ -4,13 +4,13 @@ import {vibeImageData} from '../vibe/vibe-image.js';
 import {onlineEncodingAvailable} from '../novelai/nai-connection.js';
 import {bindingNode as n,bindingAction as action,bindingField as field} from './character-binding-controls.js';
 export function createVibeEncodingView({draft,settings,keyStatus,findEncoding,encode,retrySave,pendingSave,onSaved,onBack}){
-    const root=n('section',undefined,'miao-section miao-vibe-encoding'),status=n('p','','miao-muted');status.setAttribute('role','status');let busy=false,disposed=false,epoch=0,cached=null,lastError='',lookup=null;
+    const root=n('section',undefined,'ika-section ika-vibe-encoding'),status=n('p','','ika-muted');status.setAttribute('role','status');let busy=false,disposed=false,epoch=0,cached=null,lastError='',lookup=null;
     root.append(n('h3','Vibe 编码'));action(root,'返回 Vibe 资料库',onBack,fail);
     const upload=n('input');upload.type='file';upload.accept='image/png,image/jpeg,image/webp';upload.setAttribute('aria-label','选择编码原图');root.append(upload);
-    const preview=n('div',undefined,'miao-vibe-preview');root.append(preview);
-    const name=field(root,'Vibe 名称',draft.name),model= n('select');model.setAttribute('aria-label','编码模型');for(const [id,label] of Object.entries(vibeModelKeys)){const option=n('option',label);option.value=id;model.append(option);}draft.model??='nai-diffusion-4-5-full';model.value=draft.model;const modelLabel=n('label',undefined,'miao-field');modelLabel.append(n('span','编码模型'),model);root.append(modelLabel);
+    const preview=n('div',undefined,'ika-vibe-preview');root.append(preview);
+    const name=field(root,'Vibe 名称',draft.name),model= n('select');model.setAttribute('aria-label','编码模型');for(const [id,label] of Object.entries(vibeModelKeys)){const option=n('option',label);option.value=id;model.append(option);}draft.model??='nai-diffusion-4-5-full';model.value=draft.model;const modelLabel=n('label',undefined,'ika-field');modelLabel.append(n('span','编码模型'),model);root.append(modelLabel);
     const information=field(root,'信息提取量',draft.information??1);information.type='number';information.min='0';information.max='1';information.step='0.01';
-    root.append(n('p','只在点击编码按钮后发送所选原图。改变模型或信息提取量可能需要一次新的编码。','miao-muted'),status);
+    root.append(n('p','只在点击编码按钮后发送所选原图。改变模型或信息提取量可能需要一次新的编码。','ika-muted'),status);
     const recovery=action(root,'检查保存结果',async()=>{busy=true;paintBusy();try{const library=await retrySave();lastError='';status.textContent='保存已确认';if(!pendingSave()){busy=false;onSaved(library.at(-1));}}catch(error){fail(error);}finally{busy=false;paintBusy();}},fail);recovery.hidden=!pendingSave();
     const submit=action(root,'编码并保存',async()=>{
         if(busy)return;const body=parameters();busy=true;paintBusy();status.textContent=cached?'使用已有编码…':'编码中…';

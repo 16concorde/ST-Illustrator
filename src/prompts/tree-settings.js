@@ -102,16 +102,6 @@ export function withTreeEnabled(config, id, enabled) {
     if (!treeById[id]?.toggleable || typeof enabled !== 'boolean') throw Error('该条目不可切换');
     return validateTreeSettings({...config, enabledById:{...config.enabledById, [id]:enabled}});
 }
-export function promptWarnings(config, startTag, endTag) {
-    if (config.version !== 2) return [];
-    const warnings = [];
-    const overrides = config[overrideField(config)] || {};
-    if (Object.values(config.params).some(value => /\{\{/.test(value)) || Object.values(overrides).some(slots => Object.values(slots).some(value => /\{\{/.test(value)))) warnings.push('内容含酒馆宏：插件按原文保留，不解析变量；最终行为取决于宿主与预设。');
-    if ((startTag !== 'image###' || endTag !== '###') && Object.keys(overrides).length) warnings.push('自定义正文请核对捕捉协议；无法识别的格式需手动适配。');
-    if (overrides['output.format']?.body !== undefined) warnings.push('图片标签结构已自定义，请核对实际输出与捕捉标签；插件不会自动改写正文。');
-    return warnings;
-}
-
 export function withNsfwKeywords(config, keywords) {
     validateNsfwKeywords(keywords);
     const candidate = {...config, nsfwTrigger:{keywords:[...keywords]}};

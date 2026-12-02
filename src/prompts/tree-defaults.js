@@ -149,7 +149,7 @@ const definitions = [
         "order": 9,
         "kind": "group",
         "toggleable": true,
-        "defaultEnabled": false,
+        "defaultEnabled": true,
         "slots": {
             "body": "【NSFW 色情画面构思与 Tag 规范】\n1. 构图与焦点：\n- 生成 NSFW 图片时，严禁回避直面色情画面。基础标签需使用 `nsfw`。\n- 画面焦点必须直接对准交合部位、性器官特写（penis, pussy, clitoris, uterus/x-ray 视情况选配）以及角色的官能表情。\n- 准确还原双方真实的身体特征（如 breasts 尺寸形态、原设定身形）与动作张力；仅当双方原设定确实存在明显体型或年龄反差时才体现 size difference，严禁为了色情张力私自将正常/纤细体型篡改为 tall, muscular 等。\n\n2. 角色状态与细节渲染：\n- 重点刻画承受方的失神/快感表情与进攻方的性器状态。\n- 积极调用情欲细节 Tag 增强官能感：`sweat, heavy breathing, blush, rolling eyes, ahegao, tongue out, saliva, pussy juice, trembling,arched back`。\n- 准确描述性行为中角色的性器官状态及性玩具（sex toys, vibrator, dildo 等）的具体交互方式。\n- 多人 NSFW 同样严格遵守 `base | 角色1 | 角色2` 管道符协议，利用 `source#`（进攻方/施予方）与 `target#`（承受方）明确性交体位与动作归属。\n\n3. NSFW 禁止项：\n- 严禁为性器官添加任何颜色修饰 Tag（如 purple penis 等会导致画面色彩崩坏的词）。\n- 严禁使用含糊不清的动作词，体位与插入状态必须使用精准的 Danbooru / NAI 标准 Tag。\n- 严禁出现违背人体生理学、破坏美感的极端畸形比例（如 `huge penis, hyper` 等）。"
         },

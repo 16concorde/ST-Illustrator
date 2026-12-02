@@ -1,14 +1,15 @@
 import {sha256} from '../platform/browser-crypto.js';
 import {decodeImage} from './image-export.js';
 
-export const THUMBNAIL_FOLDER='miao-nai-thumbnails';
+export const THUMBNAIL_FOLDER='鱿鱿-缩略图';
 export function localImagePath(url,base=location.href){
     const source=new URL(url,base),host=new URL(base),path=decodeURIComponent(source.pathname);
     if(source.origin!==host.origin||!path.startsWith('/user/images/')||path.includes('\\')||path.split('/').some(part=>part==='.'||part==='..'))throw Error('请选择当前酒馆保存的图片');
     return path;
 }
 export async function thumbnailName(url,base){return `thumb-${await sha256(localImagePath(url,base))}.jpg`;}
-export async function thumbnailURL(url,base){return `/user/images/${THUMBNAIL_FOLDER}/${await thumbnailName(url,base)}`;}
+export function thumbnailFolder(url,base){return localImagePath(url,base).split('/').pop().startsWith('ika-')?THUMBNAIL_FOLDER:'miao-nai-thumbnails';}
+export async function thumbnailURL(url,base){return `/user/images/${thumbnailFolder(url,base)}/${await thumbnailName(url,base)}`;}
 export function imageBlob(data){
     const raw=String(data).replace(/^data:image\/[\w.+-]+;base64,/,''),bytes=Uint8Array.from(atob(raw),char=>char.charCodeAt(0));
     return new Blob([bytes],{type:'image/png'});
@@ -31,17 +32,11 @@ export function createThumbnails({fetchImage,saveImage,base=()=>location.href}){
         async ensure(url,source){
             const path=localImagePath(url,base());if(pending.has(path))return pending.get(path);
             const work=(async()=>{
-                const name=await thumbnailName(url,base()),target=`/user/images/${THUMBNAIL_FOLDER}/${name}`;
+                const name=await thumbnailName(url,base()),folder=thumbnailFolder(url,base()),target=`/user/images/${folder}/${name}`;
                 if(!source){const cached=await fetchImage(target);if(cached.ok)return target;if(cached.status!==404)throw Error("缩略图状态无法确认");const response=await fetchImage(path);if(!response.ok)throw Error('原图读取失败');source=await response.blob();}
-                const thumb=await makeThumbnail(source);await saveImage(await blobBase64(thumb),THUMBNAIL_FOLDER,name.replace(/\.jpg$/,''),'jpg');return target;
+                const thumb=await makeThumbnail(source);await saveImage(await blobBase64(thumb),folder,name.replace(/\.jpg$/,''),'jpg');return target;
             })();pending.set(path,work);
             try{return await work;}finally{pending.delete(path);}
         },
     };
-}
-export function bindThumbnail(image,url){
-    image.dataset.originalUrl=url;image.loading='lazy';image.decoding='async';
-    image.onerror=()=>{image.dataset.thumbnailState='missing';image.alt='缩略图未生成，可点开放大查看原图';};
-    image.onload=()=>{image.dataset.thumbnailState='ready';};
-    thumbnailURL(url).then(src=>{if(image.dataset.originalUrl===url){image.dataset.thumbnailUrl=src;image.src=src;}}).catch(()=>{image.dataset.thumbnailState='missing';image.alt='此图片暂不支持缩略图';});
 }

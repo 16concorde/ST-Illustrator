@@ -2,7 +2,7 @@ import {parseImageLayout,resolveImageDimensions,imageOrientations} from '../prom
 import {resolveBindingPrompt} from '../prompts/character-binding-prompt.js';
 import {applyNovelAIPresets,resolvePresetId} from '../novelai/novelai-presets.js';
 import {parseNAICharacterSegments,scanNAIPipes} from '../prompts/multi-character.js';
-export const defaults = {name:'默认',positive:'best quality, masterpiece',negative:'lowres, bad anatomy, text, watermark',qualityPreset:'standard',ucPreset:'heavy',model:'nai-diffusion-4-5-full',sampler:'k_euler_ancestral',scheduler:'karras',width:512,height:512,steps:20,scale:5,guidanceRescale:0,imageSizeMode:'fixed',imageOrientationFallback:'portrait',seed:-1,varietyBoost:false,vibeMode:'multiple',vibeEnabled:true};
+export const defaults = {name:'默认',positive:'best quality, masterpiece',positiveSuffix:'',negative:'lowres, bad anatomy, text, watermark',qualityPreset:'standard',ucPreset:'heavy',model:'nai-diffusion-4-5-full',sampler:'k_euler_ancestral',scheduler:'karras',width:512,height:512,steps:20,scale:5,guidanceRescale:0,imageSizeMode:'fixed',imageOrientationFallback:'portrait',seed:-1,varietyBoost:false,vibeMode:'multiple',vibeEnabled:false};
 export function supportsVarietyBoost(model){return ['nai-diffusion-3','nai-diffusion-furry-3','nai-diffusion-4-full','nai-diffusion-4-curated-preview','nai-diffusion-4-5-full','nai-diffusion-4-5-curated'].includes(model);}
 export function supportsGuidanceRescale(model){return ['nai-diffusion-3','nai-diffusion-furry-3','nai-diffusion-4-full','nai-diffusion-4-curated-preview','nai-diffusion-4-5-full','nai-diffusion-4-5-curated'].includes(model);}
 export function effectiveGuidanceRescale(model,value=0){if(!['number','string'].includes(typeof value)||typeof value==='string'&&!value.trim()||!Number.isFinite(+value)||+value<0||+value>1)throw Error('Guidance Rescale 须为 0～1');return supportsGuidanceRescale(model)?+value:0;}
@@ -12,9 +12,10 @@ export function varietyBoostSigma(request){
     return Math.sqrt(request.width*request.height/1011712)*(request.model.includes('nai-diffusion-4-5')?58:19);
 }
 export function normalizeProfile(profile) {
-    const merged={...defaults,...profile};
-    merged.positive=[merged.positive,merged.artists].filter(v=>typeof v==='string'&&v.trim()).map(v=>v.trim()).join(',\n');
-    delete merged.positiveSuffix;
+    // Older profiles without a switch used Vibe whenever bindings were present.
+    const merged={...defaults,vibeEnabled:true,...profile};
+    merged.positive=[merged.positive,merged.artists].filter(v=>typeof v==='string'&&v.trim()).join(',\n');
+    merged.positiveSuffix ??= '';
     if(merged.guidanceRescale===undefined)merged.guidanceRescale=0;
     merged.qualityPreset=resolvePresetId(merged.model,'quality',merged.qualityPreset);
     merged.ucPreset=resolvePresetId(merged.model,'uc',merged.ucPreset);
@@ -39,7 +40,7 @@ export function validateFolder(value) {
     return value.trim();
 }
 export function imageTimestamp(filename) {
-    const match=/^(?:miao|test|sample|favorite)-(\d{13})(?:-[\da-f-]+)?\.(?:png|jpg|webp)$/i.exec(filename);
+    const match=/^(?:ika(?:-test|-sample)?|miao|test|sample)-(\d{13})(?:-[\da-f-]+)?\.(?:png|jpg|webp)$/i.exec(filename);
     if(!match)return null;
     return Number(match[1]);
 }
@@ -138,8 +139,12 @@ export function pageItems(items,page=0,size=24){
     return {items:items.slice(current*size,(current+1)*size),page:current,pages,total:items.length};
 }
 export function parseBodyBlocks(text,pattern,format={}){
-    const original=String(text??''),previous=parseBlocks(original,pattern);
-    return parseBlocks(maskReasoning(original,format),pattern)
+    const original=String(text??'');
+    return visibleBodyBlocks(original,maskReasoning(original,format),pattern);
+}
+export function visibleBodyBlocks(original,visible,pattern){
+    const previous=parseBlocks(original,pattern);
+    return parseBlocks(visible,pattern)
         .filter(b=>original.slice(b.start,b.start+b.raw.length)===b.raw)
         .map((b,bodyIndex)=>{const layout=parseImageLayout(b.prompt);return {...b,prompt:layout.cleanPrompt,...(layout.metadataStatus!=='missing'?{layout}:{}),bodyIndex,index:previous.find(old=>old.start===b.start)?.index??b.index};});
 }
@@ -158,13 +163,13 @@ export function buildRequest(profile, prompt, bindings=[],options={}) {
     if (!Number.isInteger(+p.steps) || +p.steps<1 || +p.steps>50) throw new Error('步数须为 1～50');
     if (!Number.isFinite(+p.scale) || +p.scale<0 || +p.scale>10) throw new Error('Guidance 须为 0～10');
     if (!Number.isInteger(+p.seed) || +p.seed < -1 || +p.seed > 4294967295) throw new Error('种子须为 -1 或 0～4294967295');
-    for(const value of [p.positive]){
+    for(const value of [p.positive,p.positiveSuffix??'']){
         const pipes=scanNAIPipes(value);
         if(pipes.separators.length)throw Error('请将多角色分隔符写入 AI 输出或本次图像提示词；配置正面只用于全局风格');
         if(pipes.unclosed)throw Error('配置正面中的 || 随机化段未闭合');
     }
     const segments=resolveBindingPrompt(prompt,p.model,bindings);
-    const positive=[p.positive,segments.base].map(s=>s.trim()).filter(Boolean).map(s=>s.endsWith(',')?s:`${s},`).join('\n');
+    const positive=[p.positive,segments.base,p.positiveSuffix??''].map(s=>s.trim()).filter(Boolean).map(s=>s.endsWith(',')?s:`${s},`).join('\n');
     const prepared=applyNovelAIPresets(p,positive,p.negative);
     return {...(!options.fixedSize&&(source.imageSizeMode==='ai'||layout.metadataStatus!=='missing'||options.history)?{imageLayout:composition}:{}),prompt:prepared.prompt,negative_prompt:prepared.negative,model:p.model,sampler:p.sampler,scheduler:p.scheduler,width:+p.width,height:+p.height,steps:+p.steps,scale:+p.scale,cfg_rescale:effectiveGuidanceRescale(p.model,p.guidanceRescale),seed:+p.seed<0?Math.floor(Math.random()*4294967296):+p.seed,sm:false,sm_dyn:false,upscale_ratio:1,decrisper:false,variety_boost:p.varietyBoost===true&&supportsVarietyBoost(p.model),...(segments.hasCharacters?{naiCharacters:segments.characters,...(segments.used.length?{naiCharacterNegatives:segments.negatives}:{})}:{})};
 }

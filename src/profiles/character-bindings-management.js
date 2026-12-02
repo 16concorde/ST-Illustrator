@@ -45,7 +45,7 @@ export function createCharacterBindingsManagement({storage,host,locks=globalThis
         if(legacy?.hash&&record.sourceHash&&legacy.hash!==record.sourceHash)throw Error('迁移中的旧档案已变化，请保留草稿并比较源版本');
         record={...record,sourceHash:record.sourceHash??legacy?.hash??null,legacyKey:record.legacyKey??(legacy?.hash?legacy.archive.owner.stableKey:null)};
         await publishRecord(record);
-        if(legacy?.hash){await storage.immutableJSON(`miao-character-legacy-backup-v2-${record.opId}.json`,{schemaVersion:2,sourceHash:legacy.hash,archive:legacy.archive});}
+        if(legacy?.hash){await storage.immutableJSON(`ika-character-legacy-backup-v2-${record.opId}.json`,{schemaVersion:2,sourceHash:legacy.hash,archive:legacy.archive});}
         const owner={type:target.type,ownerId:record.ownerId};let saved=await storage.load(owner);
         if(!saved.hash){const candidate=legacy?.hash?migrateBindingArchive(legacy.archive,target,record.ownerId):emptyBindingArchive(owner);candidate.nativeLocator={type:target.type,locator:target.locator};if(candidate.migration&&legacy?.hash)candidate.migration.sourceHash=legacy.hash;saved=await storage.save(candidate,null);}
         if(target.type==='card')await host.writeOwnerId(target,record.ownerId);
@@ -67,6 +67,26 @@ export function createCharacterBindingsManagement({storage,host,locks=globalThis
     }
     const api={
         host,storage,cache,records,list:targetList,listenerCount:()=>listeners.size,
+        async cardBindingCounts(signal){
+            const expected=host.scope(),cards=await targetList('card');
+            if(!cards.length)return {bound:0,total:0};
+            const index=(await readIndex()).value;
+            const byLocator=new Map(index.owners.filter(r=>r.type==='card'&&r.state!=='missing').map(r=>[r.locator,r]));
+            const deleted=new Set(index.deletedLocators);
+            for(const r of index.owners)if(r.state==='missing')deleted.add(ownerLocatorKey(r));
+            let bound=0;
+            for(const card of cards){
+                signal?.throwIfAborted();
+                checkScope(expected);
+                const record=byLocator.get(card.locator);
+                if(!record&&deleted.has(ownerLocatorKey(card)))continue;
+                const owner=record ? {type:'card',ownerId:record.ownerId} : {type:'card',stableKey:card.locator};
+                const saved=await storage.load(owner);
+                if(saved.archive.bindings.length)bound++;
+            }
+            checkScope(expected);
+            return {bound,total:cards.length};
+        },
         async awaitConfirmed(targets){for(const target of targets){const operation=pendingSaves.get(host.scope()+ownerLocatorKey(target));if(operation)await operation;}},
         subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);},
         async open(target,{fresh=false,create=false}={}){

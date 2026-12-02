@@ -1,6 +1,7 @@
+import {savedField} from '../chat/message-fields.js';
 import {hostFetch} from './host-fetch.js';
 import {normalizeOwnerKey,validBindingUuid} from '../profiles/character-bindings.js';
-export const OWNER_FIELD='meow_t2i';
+export const ownerField=extensions=>savedField(extensions,'ika_t2i','meow_t2i');
 export function projectBindingOwner(type,item){
     const locator=normalizeOwnerKey(item.avatar??item.locator);
     return {type,locator,stableKey:locator,name:String(item.name||'未命名用户设定'),title:String(item.title||'').slice(0,1000),description:String(item.description||item.data?.description||'').slice(0,512),source:item.source||'native'};
@@ -19,17 +20,17 @@ export function createCharacterBindingHost({context,persona,account=()=>'',tt=()
             return [...keys].map(locator=>projectBindingOwner('user',{avatar:locator,name:names[locator]||'未命名用户设定',title:descriptions[locator]?.title,description:descriptions[locator]?.description,source:Object.hasOwn(names,locator)?'saved':'avatar-only'}));
         },
         async readCard(locator){const card=await (await post('characters/get',{avatar_url:normalizeOwnerKey(locator)})).json();if(card?.avatar!==locator)throw Error('角色卡读取身份不一致');return card;},
-        async readOwnerId(target){if(target.type!=='card')return null;const card=await api.readCard(target.locator),id=card.data?.extensions?.[OWNER_FIELD]?.ownerId;if(id!=null&&!validBindingUuid(id))throw Error('角色卡所属 UUID 损坏，绑定读取已停止，请从完整宿主备份核对身份归属');return id||null;},
+        async readOwnerId(target){if(target.type!=='card')return null;const card=await api.readCard(target.locator),id=card.data?.extensions?.[ownerField(card.data?.extensions)]?.ownerId;if(id!=null&&!validBindingUuid(id))throw Error('角色卡所属 UUID 损坏，绑定读取已停止，请从完整宿主备份核对身份归属');return id||null;},
         async writeOwnerId(target,ownerId){
             if(!validBindingUuid(ownerId))throw Error('所属 UUID 无效');
-            const captured=scope();let failure;try{const index=context().characters?.findIndex(c=>c.avatar===target.locator);if(typeof writeExtensionField==='function'&&index>=0)await writeExtensionField(index,OWNER_FIELD,{identityVersion:1,ownerId});else await post('characters/merge-attributes',{avatar:target.locator,data:{extensions:{[OWNER_FIELD]:{identityVersion:1,ownerId}}}});}catch(error){failure=error;}
+            const captured=scope(),field=ownerField((await api.readCard(target.locator)).data?.extensions);let failure;try{const index=context().characters?.findIndex(c=>c.avatar===target.locator);if(typeof writeExtensionField==='function'&&index>=0)await writeExtensionField(index,field,{identityVersion:1,ownerId});else await post('characters/merge-attributes',{avatar:target.locator,data:{extensions:{[field]:{identityVersion:1,ownerId}}}});}catch(error){failure=error;}
             if(scope()!==captured)throw Object.assign(Error('账户已改变，原身份写入结果待查证'),{saveState:'unknown'});
             let confirmed;try{confirmed=await api.readOwnerId(target);}catch{throw Object.assign(Error('身份写入结果未知，请保留草稿后查证'),{saveState:'unknown'});}
             if(confirmed!==ownerId)throw Error('身份尚未保存：卡片读回不一致'+(failure?'，请重试':''));
-            const card=context().characters?.find(c=>c.avatar===target.locator);if(card){card.data??={};card.data.extensions??={};card.data.extensions[OWNER_FIELD]={identityVersion:1,ownerId};if(card.json_data){try{const data=JSON.parse(card.json_data);data.data??={};data.data.extensions??={};data.data.extensions[OWNER_FIELD]={identityVersion:1,ownerId};card.json_data=JSON.stringify(data);}catch{}}}
+            const card=context().characters?.find(c=>c.avatar===target.locator);if(card){card.data??={};card.data.extensions??={};card.data.extensions[field]={identityVersion:1,ownerId};if(card.json_data){try{const data=JSON.parse(card.json_data);data.data??={};data.data.extensions??={};data.data.extensions[field]={identityVersion:1,ownerId};card.json_data=JSON.stringify(data);}catch{}}}
         },
         thumbnail(target){const helper=tt()?.assets?.thumbnailUrl||context().getThumbnailUrl;if(typeof helper!=='function')return '';let url;try{url=helper(target.type==='card'?'avatar':'persona',target.locator);}catch{return '';}
-            const version=thumbnailVersions.get(target.type+':'+target.locator);return version?url+(url.includes('?')?'&':'?')+'miao_revision='+version:url;},
+            const version=thumbnailVersions.get(target.type+':'+target.locator);return version?url+(url.includes('?')?'&':'?')+'ika_revision='+version:url;},
         subscribe(fn,{first=false}={}){listeners.add(fn);priorities.set(fn,first?0:1);return ()=>{listeners.delete(fn);priorities.delete(fn);};},
         async emit(change){epoch++;for(const fn of [...listeners].sort((a,b)=>priorities.get(a)-priorities.get(b)))await fn(change);},
         epoch:()=>epoch,

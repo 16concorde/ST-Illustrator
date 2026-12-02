@@ -2,13 +2,19 @@ import {publishPrompt} from './prompt-placement.js';
 import {composePrompt} from '../prompts/prompt-composer.js';
 import {savedEnabled} from '../prompts/tree-settings.js';
 import {getNsfwActivationText,matchNsfwKeywords} from '../prompts/nsfw-trigger.js';
-export const PROMPT_ID='miao_nai_image_instruction';
+export const PROMPT_ID='ika';
 export function createPromptInjection({context,settings,bindings,onError,onRecovered=()=>{},onRetry=()=>{},flush,imageLayout=()=>false,captureProtocol=()=>settings.promptConfig?.capture,match=matchNsfwKeywords,isReady=()=>true}){
-    let frame=null,cache=null,epoch=0,fault=null;
+    let frame=null,cache=null,epoch=0,fault=null,owned=null,published=false;
+    const slot=host=>(host.extensionPrompts??host.extension_prompts)?.[PROMPT_ID];
+    function release(){
+        const host=context(),current=slot(host);
+        if(published&&(!current||current===owned))host.setExtensionPrompt?.(PROMPT_ID,'',1,0,false,0);
+        published=false;owned=null;
+    }
     const configPlacement=()=>settings.promptConfig?.injection??{depth:0};
     const capture=type=>getNsfwActivationText(context().chat,type);
     const api={
-        clear(){fault=null;epoch++;frame=null;cache=null;context().setExtensionPrompt?.(PROMPT_ID,'',1,0,false,0);return '';},
+        clear(){fault=null;epoch++;frame=null;cache=null;release();return '';},
         update(){try{
             if(fault&&fault.config===settings.promptConfig)return '';
             if(!isReady())return api.clear();
@@ -26,8 +32,12 @@ export function createPromptInjection({context,settings,bindings,onError,onRecov
                 text=composePrompt(config,{capture:frame?.capture,imageLayoutAI:frame?.imageLayoutAI??imageLayout(),nsfwMatched,bindingRoster:config.tagMode==='binding'&&savedEnabled(config,'tags')?bindings?.roster():''});
             }else cache=null;
             if(typeof host.setExtensionPrompt!=='function')throw Error('宿主不支持 setExtensionPrompt');
-            const result=publishPrompt(host,PROMPT_ID,text,configPlacement());onRecovered('inject');return result;
-        }catch(error){try{context().setExtensionPrompt?.(PROMPT_ID,'',1,0,false,0);}catch{}error.stage??='inject';fault={config:settings.promptConfig};onError(error);throw error;}},
+            if(!text){release();onRecovered('inject');return '';}
+            const current=slot(host);
+            if(current?.value&&current!==owned)throw Error('宿主的 ika 提示词槽已被占用，无法发布');
+            const result=publishPrompt(host,PROMPT_ID,text,configPlacement());
+            owned=slot(host);published=true;onRecovered('inject');return result;
+        }catch(error){try{release();}catch{}error.stage??='inject';fault={config:settings.promptConfig};onError(error);throw error;}},
         async ready(){const token=++epoch;try{if(isReady()&&settings.enabled&&settings.promptConfig?.mode==='builtin'&&settings.promptConfig?.tagMode==='binding'&&settings.promptConfig.enabledById?.tags!==false)await bindings?.prepare();if(token!==epoch)return false;onRecovered('binding-prepare');return true;}catch(error){if(token===epoch){api.clear();error.stage??='binding-prepare';onError(error);}throw error;}},
         async begin(type='normal'){fault=null;onRetry();if(flush)await flush(type);if(!isReady()&&settings.promptConfig?.mode==='builtin')throw Error('内置提示词尚未确认或发布失败，请先处理配置');if(await api.ready())return api.beginPrepared(type);throw Error('聊天或绑定上下文已变化，请重新发送');},
         async reload(){api.clear();if(await api.ready())return api.update();},

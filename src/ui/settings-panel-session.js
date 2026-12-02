@@ -15,13 +15,22 @@ function reconcile(target,next){
 // Editable settings stay in this view; runtime switches only after host read-back confirmation.
 export function createSettingsPanelSession({settings,persist,onState=()=>{}}){
     let disposed=false;const notify=(phase,error)=>{if(!disposed)onState({phase,error});};
-    let confirmed=snapshot(settings),failure=null;const view=structuredClone(confirmed);
+    let confirmed=snapshot(settings),failure=null,failedPatch=null;const view=structuredClone(confirmed);
     for(const key of liveFields)Object.defineProperty(view,key,{enumerable:true,get:()=>settings[key]});
     const synchronize=remote=>{const local=configPatch(confirmed,snapshot(view));confirmed=structuredClone(remote);reconcile(view,applyConfigPatch(remote,local));};
     const autosave=createPromptAutosave({delay:0,maxWait:0,onError:error=>{failure=error;notify('error',error);},run:async()=>{
-        const submitted=snapshot(view),base=structuredClone(confirmed),patch=configPatch(base,submitted);if(!patch.length)return;
+        const submitted=snapshot(view);
+        let base=structuredClone(confirmed),patch=configPatch(base,submitted);
+        // Returning to the original choice can follow a write whose read-back failed.
+        // Verify the inverse patch before reporting that this draft is saved.
+        const reverting=!patch.length&&failedPatch;
+        if(reverting){
+            base=applyConfigPatch(base,failedPatch);
+            patch=configPatch(base,submitted);
+        }
+        if(!patch.length)return;
         notify('pending');
-        try{await persist(patch,base);const pending=configPatch(submitted,snapshot(view));confirmed=snapshot(settings);reconcile(view,applyConfigPatch(confirmed,pending));failure=null;notify('confirmed');}catch(error){failure=error;notify('error',error);throw error;}
+        try{await persist(patch,base);const pending=configPatch(submitted,snapshot(view));confirmed=snapshot(settings);reconcile(view,applyConfigPatch(confirmed,pending));failure=null;failedPatch=null;notify('confirmed');}catch(error){if(!reverting)failedPatch=patch;failure=error;notify('error',error);throw error;}
     }});
     return {view,request(){autosave.schedule();const job=autosave.flush();void job.catch(()=>{});return job;},flush:autosave.flush,retry:autosave.retry,canResolveConflict:()=>!!failure?.latest,async resolveConflict(){
         if(!failure?.latest)throw Error('没有可处理的并发冲突');
