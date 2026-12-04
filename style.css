@@ -1,9 +1,250 @@
 /* 鱿鱿绘 2.0
- * Shared tavern theme tokens, scoped components and consolidated host overrides.
- * Header: 58px. Navigation: 45px. Controls: at least 44px.
+ * Shared tavern theme tokens, scoped components and @layer hard-guards.
+ * Header: 58px. Navigation: 45px. Touch controls: at least 44px.
  */
+@layer ika-hard-guards;
+
+/* Only genuine anti-host-!important invariants live in @layer ika-hard-guards:
+ * 1) [hidden] & chat edit-mode visibility guards
+ * 2) SillyTavern host dialog.popup (.ika-modal[open]) viewport, size & theme-paint isolation
+ * 3) Splatoon native checkbox/radio & scrollbar paint overrides against host !important themes
+ * 4) prefers-reduced-motion accessibility guard
+ */
+@layer ika-hard-guards {
+    .ika-history-selection[hidden],
+    .ika-drawer-back[hidden],
+    .ika-field[hidden],
+    .ika-image-tools[hidden],
+    .ika-prompt-view [hidden],
+    .ika-zoom-reset[hidden],
+    .ika-history-pick[hidden],
+    .ika-switch-row[hidden],
+    .ika-button[hidden],
+    .ika-floating-options[hidden],
+    .ika-floating-icon-choice[hidden],
+    .ika-prompt-tree [hidden],
+    .ika-nsfw-keywords [hidden],
+    .ika-history-list input[type=checkbox][hidden],
+    #chat .mes:has(textarea.edit_textarea,#curEditTextarea) .ika-image-card {
+        display: none !important;
+    }
+
+    /* SillyTavern host dialog.popup viewport & size boundaries */
+    .ika-modal[open] {
+        position: fixed !important;
+        left: var(--ika-vv-left,0px) !important;
+        top: var(--ika-vv-top,0px) !important;
+        right: calc(100vw - var(--ika-vv-left,0px) - var(--ika-vv-width,100vw)) !important;
+        bottom: calc(100dvh - var(--ika-vv-top,0px) - var(--ika-vv-height,100dvh)) !important;
+        transform: none !important;
+        margin: auto !important;
+        max-width: calc(var(--ika-vv-width,100vw) - 16px) !important;
+        max-height: calc(var(--ika-vv-height,100dvh) - 16px) !important;
+        overflow: hidden !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }
+
+    .ika-modal[open].ika-settings-dialog {
+        width: min(960px,calc(var(--ika-panel-width) - 24px)) !important;
+        height: min(800px,calc(var(--ika-panel-height) - 24px)) !important;
+        padding: 0 !important;
+    }
+
+    .ika-modal[open].ika-settings-dialog:has([data-section=overview]) {
+        height: fit-content !important;
+    }
+
+    .ika-modal[open].ika-settings-dialog[data-ika-ui-theme^=splatoon]:has(.ika-settings[data-section=overview]) {
+        width: min(440px,calc(var(--ika-panel-width) - 16px)) !important;
+    }
+
+    @media (max-width: 680px) {
+        .ika-modal[open].ika-settings-dialog {
+            width: calc(var(--ika-panel-width) - 16px) !important;
+            height: calc(var(--ika-panel-height) - 16px) !important;
+        }
+
+        .ika-modal[open].ika-settings-dialog[data-layout=mobile]:not([data-section=overview]) {
+            width: var(--ika-panel-width) !important;
+            height: var(--ika-panel-height) !important;
+            max-width: var(--ika-panel-width) !important;
+            max-height: var(--ika-panel-height) !important;
+            margin: 0 !important;
+        }
+    }
+
+    .ika-modal[open] > .popup-body {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        height: 100% !important;
+        width: 100% !important;
+        max-height: none !important;
+        overflow: hidden !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+
+    .ika-modal[open].ika-settings-dialog > .popup-body > .popup-content {
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: hidden !important;
+        background: transparent !important;
+    }
+
+    .ika-modal[open].ika-settings-dialog .popup-controls {
+        display: none !important;
+    }
+
+    /* SillyTavern host theme-system paint isolation (Splatoon modals only) */
+    .ika-modal[data-ika-ui-theme^=splatoon] {
+        background-color: var(--ika-paper) !important;
+        color: var(--ika-ink) !important;
+        border-width: 0 !important;
+        border-style: none !important;
+        border-radius: 0 !important;
+    }
+
+    .ika-modal[data-ika-ui-theme^=splatoon]:has(.ika-confirm-popup-body) {
+        padding: 0 !important;
+    }
+
+    .ika-modal[data-ika-ui-theme^=splatoon] > .popup-body,
+    .ika-modal[data-ika-ui-theme^=splatoon] > .popup-body > .popup-content,
+    .ika-modal[data-ika-ui-theme^=splatoon] > .popup-body > .popup-controls {
+        background: transparent !important;
+        border: 0 !important;
+        box-shadow: none !important;
+    }
+
+    .ika-modal[data-ika-ui-theme^=splatoon]:has(.ika-confirm-popup-body) > .popup-body > .popup-content {
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: hidden !important;
+        scrollbar-gutter: auto !important;
+    }
+
+    .ika-modal[data-ika-ui-theme^=splatoon] .popup-controls :is(button,.menu_button) {
+        background: var(--ika-card) !important;
+        color: var(--ika-ink) !important;
+        border: 0 !important;
+    }
+
+    .ika-modal[data-ika-ui-theme^=splatoon] .popup-controls :is(button,.menu_button):not(:disabled) {
+        opacity: 1 !important;
+    }
+
+    .ika-modal[data-ika-ui-theme^=splatoon] .popup-controls .popup-button-ok {
+        background: var(--ika-primary) !important;
+        color: var(--ika-on-primary) !important;
+    }
+
+    .ika-modal[data-ika-ui-theme^=splatoon]:has(.ika-confirm-popup-body[data-confirm-tone=danger]) .popup-controls .popup-button-ok {
+        background: #c62648 !important;
+        color: #fff !important;
+    }
+
+    .ika-modal[data-ika-ui-theme^=splatoon] .popup-controls :is(button,.menu_button):is(:hover,:focus-visible):enabled {
+        background: var(--ika-focus) !important;
+        color: #171519 !important;
+    }
+
+    /* Host themes can mark native checkbox/radio & scrollbar paint as !important. */
+    [data-ika-ui-theme^=splatoon] input[type=checkbox]:not(.ika-prompt-switch input) {
+        appearance: none !important;
+        border: 0 !important;
+        border-radius: 3px !important;
+        background: color-mix(in srgb,var(--ika-focus) 34%,var(--ika-card)) !important;
+        box-shadow: 2px 2px 0 #141218 !important;
+        filter: none !important;
+        transform: none !important;
+    }
+
+    [data-ika-ui-theme^=splatoon] input[type=checkbox]:not(.ika-prompt-switch input):checked {
+        background: var(--ika-focus) !important;
+    }
+
+    [data-ika-ui-theme^=splatoon] input[type=checkbox]:not(.ika-prompt-switch input)::before {
+        content: "" !important;
+        background: #171519 !important;
+        box-shadow: none !important;
+        transform: scale(0) !important;
+    }
+
+    [data-ika-ui-theme^=splatoon] input[type=checkbox]:not(.ika-prompt-switch input):checked::before {
+        transform: none !important;
+    }
+
+    [data-ika-ui-theme^=splatoon] input[type=checkbox]:not(.ika-prompt-switch input)::after {
+        content: none !important;
+    }
+
+    [data-ika-ui-theme^=splatoon] input[type=radio] {
+        appearance: none !important;
+        border: 2px solid #141218 !important;
+        border-radius: 50% !important;
+        background: color-mix(in srgb,var(--ika-focus) 22%,var(--ika-paper)) !important;
+        box-shadow: 2px 2px 0 #141218 !important;
+        filter: none !important;
+        transform: none !important;
+    }
+
+    [data-ika-ui-theme^=splatoon] input[type=radio]:checked {
+        background: var(--ika-focus) !important;
+    }
+
+    [data-ika-ui-theme^=splatoon] input[type=radio]::before {
+        content: "" !important;
+        border-radius: 50% !important;
+        background: #171519 !important;
+        box-shadow: none !important;
+        transform: scale(0) !important;
+    }
+
+    [data-ika-ui-theme^=splatoon] input[type=radio]:checked::before {
+        transform: none !important;
+    }
+
+    [data-ika-ui-theme^=splatoon] input[type=radio]::after {
+        content: none !important;
+    }
+
+    [data-ika-ui-theme^=splatoon]::-webkit-scrollbar,
+    [data-ika-ui-theme^=splatoon] *::-webkit-scrollbar {
+        width: 8px !important;
+        height: 8px !important;
+    }
+
+    [data-ika-ui-theme^=splatoon]::-webkit-scrollbar-track,
+    [data-ika-ui-theme^=splatoon] *::-webkit-scrollbar-track {
+        background: transparent !important;
+    }
+
+    [data-ika-ui-theme^=splatoon]::-webkit-scrollbar-thumb,
+    [data-ika-ui-theme^=splatoon] *::-webkit-scrollbar-thumb {
+        background: color-mix(in srgb,var(--ika-ink) 30%,var(--ika-card)) !important;
+        border: 2px solid transparent !important;
+        background-clip: padding-box !important;
+        border-radius: 999px !important;
+    }
+
+    [data-ika-ui-theme^=splatoon]::-webkit-scrollbar-thumb:hover,
+    [data-ika-ui-theme^=splatoon] *::-webkit-scrollbar-thumb:hover {
+        background: var(--ika-focus) !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .ika-settings *,
+        .ika-prompt-view * {
+            transition: none !important;
+            animation: none !important;
+        }
+    }
+}
+
 /* Content overlays and native-webview viewers */
-.ika-history-selection[hidden] {display:none!important;}
 .ika-page-overlay {
     position: fixed;
     left: var(--ika-page-left,0px);
@@ -16,7 +257,7 @@
     justify-content: center;
     padding: 12px;
     box-sizing: border-box;
-    background: #0009;
+    background: var(--ika-backdrop,rgb(0 0 0 / 56%));
     overscroll-behavior: contain;
 }
 
@@ -39,7 +280,7 @@
     margin: 0;
     transform: none;
     background: var(--ika-bg,var(--SmartThemeBlurTintColor,Canvas));
-    color: var(--SmartThemeBodyColor,CanvasText);
+    color: var(--ika-ink,var(--SmartThemeBodyColor,CanvasText));
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -75,7 +316,7 @@
 }
 
 .ika-page-popup.ika-image-viewer-dialog {
-    width: min(1440px,100%) !important;
+    width: min(1440px,100%);
     height: 100%;
 }
 
@@ -88,7 +329,6 @@
     gap: 8px;
     margin: 12px 0;
     padding: 12px;
-    border-bottom: 1px solid var(--ika-line);
     border: 1px solid var(--ika-line);
     border-radius: 6px;
     background: var(--ika-field);
@@ -106,26 +346,43 @@
     min-width: 0;
 }
 
-/* Shared theme tokens and settings shell */
-.ika-settings,.ika-settings-dialog,.ika-confirm-dialog,.ika-image-card,.ika-image-viewer,.ika-prompt-view,.ika-content-dialog {
+/* Shared theme tokens and settings shell (Tavern follows host CSS variables cleanly) */
+.ika-settings,.ika-settings-dialog,.ika-confirm-dialog,.ika-image-card,.ika-image-viewer,.ika-prompt-view,.ika-content-dialog,.ika-floating-entry {
     --ika-bg: var(--mi-bg,var(--SmartThemeBlurTintColor,Canvas));
     --ika-surface: var(--mi-surface,var(--ika-bg));
     --ika-ink: var(--mi-ink,var(--SmartThemeBodyColor,CanvasText));
     --ika-muted: var(--mi-muted,color-mix(in srgb,var(--ika-ink) 68%,transparent));
     --ika-line: var(--mi-line,var(--SmartThemeBorderColor,color-mix(in srgb,var(--ika-ink) 20%,transparent)));
     --ika-blue: var(--mi-blue,var(--SmartThemeQuoteColor,Highlight));
-    --ika-soft: var(--mi-soft,color-mix(in srgb,var(--ika-ink) 7%,transparent));
+    --ika-soft: var(--mi-soft,color-mix(in srgb,var(--ika-ink) 8%,transparent));
     --ika-field: var(--mi-field,color-mix(in srgb,var(--ika-ink) 4%,transparent));
+    --ika-danger: var(--warningColor,#c94454);
+    --ika-success: var(--active,#3e9c5f);
+    --ika-warning: #c58b28;
+    --ika-backdrop: rgb(0 0 0 / 56%);
+    --ika-shadow: var(--SmartThemeShadowColor,rgb(0 0 0 / 16%));
+    --ika-theme-border: var(--ika-line);
+    --ika-theme-accent: var(--ika-blue);
+    --ika-theme-bg: var(--ika-bg);
+    --ika-theme-ink: var(--ika-ink);
     color: var(--ika-ink);
     font-family: inherit;
     box-sizing: border-box;
 }
 
-/* Preserve the host colour while keeping panel backgrounds readable. */
-@supports (background: rgb(from white r g b / max(alpha,.9))) {
+/* Preserve host colour readability while letting frosted-glass tavern themes breathe. */
+@supports (background: rgb(from white r g b / max(alpha,.84))) {
     .ika-settings,.ika-settings-dialog,.ika-confirm-dialog,.ika-image-viewer,.ika-prompt-view,.ika-content-dialog {
-        --ika-bg: var(--mi-bg,rgb(from var(--SmartThemeBlurTintColor,Canvas) r g b / max(alpha,.9)));
+        --ika-bg: var(--mi-bg,rgb(from var(--SmartThemeBlurTintColor,Canvas) r g b / max(alpha,.84)));
     }
+}
+
+[data-ika-ui-theme=tavern].ika-settings-dialog,
+[data-ika-ui-theme=tavern].ika-page-popup,
+[data-ika-ui-theme=tavern] .ika-confirmation-card,
+[data-ika-ui-theme=tavern].ika-floating-entry {
+    backdrop-filter: blur(var(--SmartThemeBlurStrength,0px));
+    -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength,0px));
 }
 
 .ika-settings *,.ika-image-card * {
@@ -147,23 +404,23 @@
     line-height: 1.6;
     text-align: left;
     overflow-wrap: anywhere;
-    --ika-radius: var(--mi-radius,8px);
-    --ika-control-height: var(--mi-control-height,44px);
+    --ika-radius: 8px;
+    --ika-control-height: 44px;
 }
 
-.ika-settings h2,.ika-settings h3 {
-    color: var(--ika-ink) !important;
-    margin: 0 !important;
-    letter-spacing: 0 !important;
+#ika-settings h2,#ika-settings h3 {
+    color: var(--ika-ink);
+    margin: 0;
+    letter-spacing: 0;
 }
 
-.ika-settings h2 {
-    font-size: 17px !important;
+#ika-settings h2 {
+    font-size: 17px;
     font-weight: 600;
 }
 
-.ika-settings h3 {
-    font-size: 14px !important;
+#ika-settings h3 {
+    font-size: 14px;
     font-weight: 600;
 }
 
@@ -206,7 +463,7 @@
 }
 
 .ika-drawer-back[hidden] {
-    display: none !important;
+    display: none;
 }
 
 .ika-drawer-close {
@@ -277,41 +534,61 @@
 }
 
 /* Fields, controls and layout primitives */
+#ika-settings .ika-field input,
+#ika-settings .ika-field select,
+#ika-settings .ika-field textarea,
+.ika-field input,.ika-field select,.ika-field textarea {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 38px;
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--ika-line);
+    border-radius: 6px;
+    background: var(--ika-field);
+    color: var(--ika-ink);
+    box-shadow: none;
+    font: inherit;
+    line-height: 1.5;
+}
+
+#ika-settings .ika-field select,
+.ika-field select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-inline: 12px 32px;
+    background-image: linear-gradient(45deg,transparent 50%,var(--ika-muted) 50%),linear-gradient(135deg,var(--ika-muted) 50%,transparent 50%);
+    background-position: calc(100% - 16px) 50%,calc(100% - 11px) 50%;
+    background-size: 5px 5px,5px 5px;
+    background-repeat: no-repeat;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+#ika-settings .ika-field textarea,
+.ika-field textarea {
+    resize: vertical;
+    min-height: 180px;
+    line-height: 1.65;
+}
+
 .ika-field {
-    display: grid;
-    grid-template-columns: 104px minmax(0,1fr);
+    display: flex;
+    flex-flow: row wrap;
     align-items: center;
-    gap: 12px;
+    justify-content: space-between;
+    gap: 8px 16px;
+    width: 100%;
     min-width: 0;
     margin: 0;
     font: inherit;
 }
 
-.ika-field>span {
+.ika-field>span:first-child {
     font-size: 13px;
     color: var(--ika-muted);
-}
-
-.ika-field input,.ika-field select,.ika-field textarea {
-    display: block;
-    width: 100%;
-    min-width: 0;
-    min-height: 44px;
-    margin: 0 !important;
-    padding: 10px 12px !important;
-    border: 1px solid var(--ika-line) !important;
-    border-radius: 6px !important;
-    background: var(--ika-field) !important;
-    color: var(--ika-ink) !important;
-    box-shadow: none !important;
-    font: inherit !important;
-    line-height: 1.5;
-}
-
-.ika-field textarea {
-    resize: vertical;
-    min-height: 180px;
-    line-height: 1.65;
 }
 
 .ika-field:has(textarea) {
@@ -321,8 +598,58 @@
     gap: 6px;
 }
 
-.ika-field[hidden] {
-    display: none !important;
+/* Segmented control for compact 2-3 option toggles */
+.ika-segmented {
+    display: inline-flex;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    gap: 2px;
+    max-width: 100%;
+    padding: 3px;
+    border: 1px solid var(--ika-line);
+    border-radius: 8px;
+    background: var(--ika-field);
+}
+
+.ika-segment {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 30px;
+    padding: 4px 12px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ika-muted);
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.3;
+    white-space: nowrap;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background-color .14s ease,color .14s ease,border-color .14s ease;
+}
+
+.ika-segment:hover:not(:disabled) {
+    color: var(--ika-ink);
+    background: var(--ika-soft);
+}
+
+.ika-segment[aria-checked=true] {
+    border-color: var(--ika-blue);
+    background: var(--ika-soft);
+    color: var(--ika-ink);
+    font-weight: 600;
+}
+
+.ika-segment:focus-visible {
+    outline: 2px solid var(--ika-blue);
+    outline-offset: 1px;
+}
+
+.ika-segment:disabled {
+    opacity: .45;
+    cursor: not-allowed;
 }
 
 .ika-actions {
@@ -396,9 +723,6 @@
     color: var(--ika-muted);
     font-size: 12px;
     font-weight: 400;
-}
-
-.ika-muted {
     margin: 0;
     line-height: 1.5;
 }
@@ -410,13 +734,13 @@
     text-underline-offset: 3px;
 }
 
-.ika-grid {
+.ika-param-grid {
     display: grid;
     grid-template-columns: repeat(2,minmax(0,1fr));
     gap: 12px;
 }
 
-.ika-grid .ika-field {
+.ika-param-grid .ika-field {
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -524,8 +848,8 @@
     font-weight: 400;
 }
 
-[data-ika-ui-theme^=splatoon] .ika-size-preset small {color:#dedbe9 !important;}
-[data-ika-ui-theme^=splatoon] .ika-size-preset:is(:hover,:focus-visible):enabled small {color:#171519 !important;}
+[data-ika-ui-theme^=splatoon] .ika-size-preset small {color:#dedbe9;}
+[data-ika-ui-theme^=splatoon] .ika-size-preset:is(:hover,:focus-visible):enabled small {color:#171519;}
 
 .ika-size-preset[data-selected=true] {
     background: var(--ika-soft);
@@ -588,7 +912,10 @@
     color: var(--ika-muted);
     max-width: 55%;
     text-align: right;
-    overflow-wrap: anywhere;
+    min-height: 1lh;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 
 .ika-overview-arrow {
@@ -653,22 +980,14 @@
     flex-wrap: wrap;
     gap: 10px;
 }
-.ika-vibe-list,.ika-vibe-choices {
+.ika-vibe-list {
     display: flex;
     flex-direction: column;
+    gap: 14px;
     min-width: 0;
 }
 
-.ika-vibe-item,.ika-vibe-choice {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    min-width: 0;
-    padding: 12px 0;
-    border-bottom: 1px solid var(--ika-line);
-}
-
-.ika-vibe-item>img {
+.ika-vibe-item > img {
     width: 80px;
     height: 80px;
     object-fit: cover;
@@ -719,67 +1038,78 @@
     box-shadow:4px 4px 0 #141218; line-height:1.6;
 }
 [data-ika-ui-theme^=splatoon] .ika-capture-sample::before {
-    content:""; position:absolute; top:-3px; right:14px; width:28px; height:6px;
-    background:var(--ika-focus); transform:rotate(5deg); pointer-events:none;
+    content:""; position:absolute; top:-6px; right:16px; width:48px; height:13px;
+    background:var(--ika-focus); transform:rotate(4deg); pointer-events:none;
+    -webkit-mask:url("assets/ui/gesotown-tape.svg") center / 100% 100% no-repeat;
+    mask:url("assets/ui/gesotown-tape.svg") center / 100% 100% no-repeat;
 }
 
 /* Host popup boundaries and touch-safe confirmations */
 .ika-modal[open] {
-    position: fixed !important;
-    inset: auto !important;
-    left: calc(var(--ika-vv-left,0px) + var(--ika-vv-width,100vw)/2) !important;
-    top: calc(var(--ika-vv-top,0px) + var(--ika-vv-height,100dvh)/2) !important;
-    transform: translate(-50%,-50%) !important;
-    margin: 0 !important;
-    min-width: 0 !important;
-    min-height: 0 !important;
-    max-width: calc(var(--ika-vv-width,100vw) - 16px) !important;
-    max-height: calc(var(--ika-vv-height,100dvh) - 16px) !important;
-    overflow: hidden !important;
-    display: flex !important;
-    flex-direction: column !important;
+    position: fixed;
+    left: var(--ika-vv-left,0px);
+    top: var(--ika-vv-top,0px);
+    right: calc(100vw - var(--ika-vv-left,0px) - var(--ika-vv-width,100vw));
+    bottom: calc(100dvh - var(--ika-vv-top,0px) - var(--ika-vv-height,100dvh));
+    transform: none;
+    translate: none;
+    margin: auto;
+    min-width: 0;
+    min-height: 0;
+    max-width: calc(var(--ika-vv-width,100vw) - 16px);
+    max-height: calc(var(--ika-vv-height,100dvh) - 16px);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
     box-sizing: border-box;
-    animation: none !important;
+    animation: none;
+}
+
+.ika-modal[open]:not(.ika-settings-dialog) {
+    height: fit-content;
 }
 
 .ika-settings-dialog {
     --ika-panel-width: var(--miao-panel-width,var(--ika-vv-width,var(--ika-page-width,100vw)));
     --ika-panel-height: var(--miao-panel-height,var(--ika-vv-height,var(--ika-page-height,100dvh)));
-    width: min(960px,calc(var(--ika-panel-width) - 24px)) !important;
-    height: min(800px,calc(var(--ika-panel-height) - 24px)) !important;
-    padding: 0 !important;
-
+    width: min(960px,calc(var(--ika-panel-width) - 24px));
+    height: min(800px,calc(var(--ika-panel-height) - 24px));
+    padding: 0;
 }
 
 .ika-settings-dialog:has([data-section=overview]) {
-    height: auto !important;
+    height: fit-content;
+}
+
+.ika-settings-dialog[data-ika-ui-theme^=splatoon]:has(.ika-settings[data-section=overview]) {
+    width: min(440px,calc(var(--ika-panel-width) - 16px));
 }
 
 .ika-modal .popup-body {
-    display: flex !important;
-    flex-direction: column !important;
-    flex: 1 1 auto !important;
-    min-height: 0 !important;
-    height: 100% !important;
-    width: 100% !important;
-    overflow: hidden !important;
-    padding: 0 !important;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    padding: 0;
     box-sizing: border-box;
 }
 
 .ika-modal .popup-content {
-    flex: 1 1 auto !important;
-    min-height: 0 !important;
-    min-width: 0 !important;
-    overflow: auto !important;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    margin: 0 !important;
+    margin: 0;
     box-sizing: border-box;
 }
 
 .ika-settings-dialog .popup-controls {
-    display: none !important;
+    display: none;
 }
 
 .ika-modal .popup-controls {
@@ -787,8 +1117,8 @@
     justify-content: center;
     flex: none;
     gap: 10px;
-    margin: 0 !important;
-    padding: 10px 12px max(10px,env(safe-area-inset-bottom)) !important;
+    margin: 0;
+    padding: 10px 12px max(10px,env(safe-area-inset-bottom));
 
 }
 
@@ -799,7 +1129,7 @@
 }
 
 .ika-modal.ika-settings-dialog .popup-controls {
-    display: none !important;
+    display: none;
 }
 
 .ika-settings-dialog .popup-body {
@@ -861,7 +1191,7 @@
 }
 
 .ika-content-dialog {
-    width: min(720px,calc(100vw - 24px)) !important;
+    width: min(720px,calc(100vw - 24px));
 
 }
 
@@ -884,7 +1214,7 @@
     max-width: 100%;
     max-height: none;
     overflow: visible;
-    white-space: pre-wrap !important;
+    white-space: pre-wrap;
     overflow-wrap: anywhere;
     word-break: break-word;
     text-align: left;
@@ -907,11 +1237,11 @@
     gap: 4px;
     width: min(360px,100%);
     margin: 16px auto;
-    padding: 0 !important;
-    border: 0 !important;
-    border-radius: 0 !important;
-    background: transparent !important;
-    box-shadow: none !important;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
     text-align: left;
     font-size: 13px;
 }
@@ -929,7 +1259,7 @@
 }
 
 .ika-image-tools[hidden] {
-    display: none !important;
+    display: none;
 }
 
 .ika-image-tools {
@@ -1292,6 +1622,16 @@
     border-radius: 0;
 }
 
+.ika-history-tile>small {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px;
+    font-size: 12px;
+    line-height: 1.25;
+    color: var(--ika-muted);
+}
+
 .ika-history-pick {
     position: absolute;
     top: 0;
@@ -1306,11 +1646,11 @@
 }
 
 .ika-history-pick input {
-    width: 18px !important;
-    height: 18px !important;
-    min-height: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
+    width: 18px;
+    height: 18px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
     accent-color: var(--ika-blue);
 }
 
@@ -1360,17 +1700,17 @@
 }
 
 .ika-modal.ika-image-viewer-dialog {
-    width: min(1440px,calc(var(--ika-vv-width,100vw) - 16px)) !important;
-    height: min(1200px,calc(var(--ika-vv-height,100dvh) - 16px)) !important;
-    border-radius: 6px !important;
+    width: min(1440px,calc(var(--ika-vv-width,100vw) - 16px));
+    height: min(1200px,calc(var(--ika-vv-height,100dvh) - 16px));
+    border-radius: 6px;
 }
 
 .ika-image-viewer-dialog>.popup-content {
     display: flex;
     align-items: center;
     justify-content: center;
-    overflow: hidden !important;
-    padding: 4px !important;
+    overflow: hidden;
+    padding: 4px;
 }
 
 .ika-floating-entry {
@@ -1381,18 +1721,25 @@
     width: 48px;
     height: 48px;
     padding: 0;
-    border: 1px solid var(--SmartThemeBorderColor,#999);
+    border: 1px solid var(--ika-line);
     border-radius: 50%;
-    background: var(--SmartThemeBlurTintColor,Canvas);
-    color: var(--SmartThemeBodyColor,CanvasText);
-    box-shadow: 0 2px 7px #0002;
+    background: var(--ika-bg);
+    color: var(--ika-ink);
+    box-shadow: 0 2px 8px var(--ika-shadow);
     cursor: pointer;
     touch-action: none;
     user-select: none;
 }
 
+.ika-floating-entry[data-ika-ui-theme^=splatoon] {
+    border: 2.5px solid var(--ika-primary);
+    background: var(--ika-paper);
+    color: var(--ika-ink);
+    box-shadow: 3px 3px 0 #141218;
+}
+
 .ika-floating-entry:focus-visible {
-    outline: 2px solid var(--SmartThemeQuoteColor,Highlight);
+    outline: 2px solid var(--ika-blue);
     outline-offset: 3px;
 }
 
@@ -1405,10 +1752,12 @@
 .ika-page-popup.ika-settings-dialog {
     max-width: calc(var(--ika-panel-width) - 16px);
     max-height: calc(var(--ika-panel-height) - 16px);
-    left: auto !important;
-    top: auto !important;
-    transform: none !important;
-    min-height: 0 !important;
+    left: auto;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    transform: none;
+    min-height: 0;
 }
 @media(prefers-reduced-motion:reduce){.ika-floating-entry {transition:none;}}
 
@@ -1437,35 +1786,44 @@
 }
 
 :is(#ika-settings,#miao-nai-settings)>.ika-tabs {
-    display: grid !important;
-    grid-template-columns: repeat(7,minmax(0,1fr)) !important;
-    grid-template-rows: 44px !important;
-    grid-auto-flow: row !important;
-    gap: 0 !important;
-    width: 100% !important;
-    flex-wrap: nowrap !important;
-    flex: 0 0 45px !important;
-    height: 45px !important;
-    min-height: 45px !important;
-    max-height: 45px !important;
-    padding: 0 16px !important;
-    margin: 0 !important;
-    align-content: start !important;
+    display: grid;
+    grid-template-columns: repeat(7,minmax(0,1fr));
+    grid-template-rows: 44px;
+    grid-auto-flow: row;
+    gap: 0;
+    width: 100%;
+    flex: 0 0 45px;
+    height: 45px;
+    min-height: 45px;
+    max-height: 45px;
+    padding: 0 16px;
+    margin: 0;
+    align-content: start;
+}
+
+:is(#ika-settings,#miao-nai-settings)[data-section=overview]>.ika-tabs {
+    display: none;
+}
+
+@media (max-width: 680px) {
+    :is(#ika-settings,#miao-nai-settings)>.ika-tabs {
+        display: none;
+    }
 }
 
 :is(#ika-settings,#miao-nai-settings)>.ika-tabs>button {
-    display: block !important;
-    grid-column: auto !important;
-    grid-row: auto !important;
-    float: none !important;
-    width: 100% !important;
-    min-width: 0 !important;
-    max-width: none !important;
-    height: 44px !important;
-    min-height: 44px !important;
-    max-height: 44px !important;
-    margin: 0 !important;
-    white-space: nowrap !important;
+    display: block;
+    grid-column: auto;
+    grid-row: auto;
+    float: none;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    height: 44px;
+    min-height: 44px;
+    max-height: 44px;
+    margin: 0;
+    white-space: nowrap;
 }
 
 :is(#ika-settings,#miao-nai-settings)>.ika-panel-body {
@@ -1483,39 +1841,39 @@
 /* One tint on the shell avoids stacking translucent host colours. The body
  * scrolls inside it, keeping the header edge-to-edge throughout the panel. */
 .ika-settings-dialog>.popup-body {
-    display: flex !important;
-    flex-direction: column !important;
-    flex: 1 1 auto !important;
-    width: 100% !important;
-    height: 100% !important;
-    min-height: 0 !important;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
     min-width: 0;
     /* Host popup.css caps this at 95dvh, or 90dvh on iOS/Safari. Only the
      * outer settings card should be viewport-limited, not its inner wrapper. */
-    max-height: none !important;
-    overflow: hidden !important;
+    max-height: none;
+    overflow: hidden;
     box-sizing: border-box;
-    padding: 0 !important;
-    margin: 0 !important;
-    background: transparent !important;
+    padding: 0;
+    margin: 0;
+    background: transparent;
 }
 .ika-settings-dialog>.popup-body>.popup-content {
     display: flex;
     flex-direction: column;
     /* Preserve intrinsic overview height; a zero flex basis collapses it. */
-    flex: 1 1 auto !important;
-    min-height: 0 !important;
+    flex: 1 1 auto;
+    min-height: 0;
     min-width: 0;
-    padding: 0 !important;
-    margin: 0 !important;
-    overflow: hidden !important;
-    background: transparent !important;
-    text-align: left !important;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+    background: transparent;
+    text-align: left;
     scrollbar-gutter: auto;
 }
 
 :is(#ika-settings,#miao-nai-settings)[data-section=overview]>.ika-tabs {
-    display: none !important;
+    display: none;
 }
 
 .ika-generation-layout {
@@ -1546,7 +1904,7 @@
 }
 
 .ika-prompt-view [hidden] {
-    display: none !important;
+    display: none;
 }
 
 .ika-translation-actions {
@@ -1560,11 +1918,11 @@
 }
 
 #chat .mes:has(textarea.edit_textarea,#curEditTextarea) .ika-image-card {
-    display: none !important;
+    display: none;
 }
 
 .ika-confirm-dialog .popup-content {
-    display: none !important;
+    display: none;
 }
 
 .ika-confirm-dialog .ika-confirmation-layer {
@@ -1622,7 +1980,7 @@
 }
 
 .ika-zoom-reset[hidden] {
-    display: none !important;
+    display: none;
 }
 
 .ika-confirm-dialog>.popup-body {
@@ -1656,7 +2014,7 @@
     display: grid;
     place-items: center;
     padding: 20px;
-    background: #0006;
+    background: var(--ika-backdrop,rgb(0 0 0 / 42%));
     overflow: auto;
     overscroll-behavior: contain;
     pointer-events: auto;
@@ -1664,22 +2022,22 @@
 }
 
 .ika-confirm-dialog {
-    width: var(--ika-confirm-width,100vw) !important;
-    padding: 12px !important;
-    border: 0 !important;
-    background: #0009 !important;
-    position: fixed !important;
-    inset: auto !important;
-    z-index: 11000 !important;
-    display: flex !important;
+    position: fixed;
+    inset: auto;
+    left: var(--ika-confirm-left,0px);
+    top: var(--ika-confirm-top,0px);
+    width: var(--ika-confirm-width,100vw);
+    height: var(--ika-confirm-height,100vh);
+    z-index: 11000;
+    display: flex;
+    margin: 0;
+    padding: 12px;
+    border: 0;
+    transform: none;
+    background: var(--ika-backdrop,rgb(0 0 0 / 56%));
     align-items: center;
     justify-content: center;
-    height: var(--ika-confirm-height,100vh) !important;
-    margin: 0 !important;
-    transform: none !important;
     box-sizing: border-box;
-    left: var(--ika-confirm-left,0px) !important;
-    top: var(--ika-confirm-top,0px) !important;
 }
 
 .ika-confirm-dialog .ika-confirmation-card {
@@ -1718,9 +2076,8 @@
 .ika-sample-gallery {
     flex: 0 0 auto;
     min-height: 0;
-    grid-auto-rows: max-content;
     align-content: start;
-    align-items: start;
+    align-items: stretch;
     touch-action: pan-y;
     -webkit-overflow-scrolling: touch;
     display: grid;
@@ -1734,20 +2091,22 @@
     scrollbar-gutter: stable;
 }
 
-.ika-sample-card {position: relative; min-width: 0; height: max-content; align-self: start;}
+.ika-sample-card {position: relative; display: flex; flex-direction: column; min-width: 0; height: 100%; align-self: stretch;}
 .ika-sample-card[data-multiple=true] .ika-sample-name {padding-right: 52px;}
 .ika-sample-edit {position: absolute; right: 4px; bottom: 2px; width: 44px; min-height: 44px; padding: 4px; border: 0; border-radius: 4px; background: transparent; color: var(--ika-muted); cursor: pointer;}
 .ika-sample-edit[aria-current=true] {color: var(--ika-ink); background: var(--ika-soft);}
 .ika-sample-edit:focus-visible {outline: 2px solid var(--ika-blue);}
 
 .ika-sample-tile {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
     width: 100%;
-    height: auto;
+    height: 100%;
     max-height: none;
     min-height: min-content;
     white-space: normal;
-    align-self: start;
+    align-self: stretch;
     min-width: 0;
     padding: 0;
     border: 1px solid var(--ika-line);
@@ -1769,6 +2128,7 @@
 
 .ika-sample-visual {
     position: relative;
+    flex: none;
     display: block;
     width: 100%;
     height: auto;
@@ -1803,6 +2163,7 @@
 
 .ika-sample-name {
     display: block;
+    flex: 1 0 auto;
     height: auto;
     max-height: none;
     white-space: normal;
@@ -1970,8 +2331,8 @@
 }
 
 .ika-danger:hover:not(:disabled) {
-    background: color-mix(in srgb,crimson 12%,var(--ika-bg));
-    border-color: color-mix(in srgb,crimson 60%,var(--ika-line));
+    background: color-mix(in srgb,var(--ika-danger) 14%,var(--ika-bg));
+    border-color: color-mix(in srgb,var(--ika-danger) 62%,var(--ika-line));
 }
 
 .ika-profile-section>.ika-field:first-of-type {
@@ -2079,7 +2440,7 @@
 @media(max-width:680px) {
 
     :is(#ika-settings,#miao-nai-settings)>.ika-tabs {
-        display: none !important;
+        display: none;
     }
 
     .ika-generation-layout {
@@ -2117,7 +2478,7 @@
     }
 
     .ika-field input,.ika-field select,.ika-field textarea {
-        font-size: 16px !important;
+        font-size: 16px;
     }
 
     .ika-field input,.ika-field select {
@@ -2138,8 +2499,8 @@
     }
 
     .ika-settings-dialog {
-        width: calc(var(--ika-panel-width) - 16px) !important;
-        height: calc(var(--ika-panel-height) - 16px) !important;
+        width: calc(var(--ika-panel-width) - 16px);
+        height: calc(var(--ika-panel-height) - 16px);
     }
 
     .ika-history-grid {
@@ -2243,8 +2604,8 @@
 
 @media (prefers-reduced-motion:reduce) {
     .ika-settings *, .ika-prompt-view * {
-        transition: none !important;
-        animation: none !important;
+        transition: none;
+        animation: none;
     }
 }
 
@@ -2274,9 +2635,9 @@
     font-variant-numeric: tabular-nums;
 }
 .ika-image-viewer {cursor: pointer; background: var(--ika-bg);}
-.ika-history-pick[hidden] {display: none !important;}
+.ika-history-pick[hidden] {display: none;}
 
-.ika-switch-row[hidden],.ika-button[hidden] {display: none !important;}
+.ika-switch-row[hidden],.ika-button[hidden] {display: none;}
 .ika-image-viewer .ika-zoom-reset {top: auto; bottom: 68px; left: 12px; right: auto;}
 
 /* Nested gallery previews cover the entire settings panel, including its header. */
@@ -2286,18 +2647,18 @@
     background: transparent;
 }
 .ika-page-overlay[data-fill-panel=true]>.ika-page-popup {
-    width: 100% !important;
-    height: 100% !important;
+    width: 100%;
+    height: 100%;
     max-width: 100%;
     max-height: 100%;
     border: 0;
-    border-radius: 0 !important;
-    background: transparent !important;
+    border-radius: 0;
+    background: transparent;
 }
 .ika-page-overlay[data-fill-panel=true]>.ika-page-popup>.popup-content {
     flex: 1 1 auto;
     width: 100%;
-    padding: 0 !important;
+    padding: 0;
 }
 .ika-image-viewer-dialog>.ika-page-controls,.ika-image-viewer-dialog>.popup-body>.ika-page-controls {
     position: absolute;
@@ -2335,17 +2696,17 @@
     justify-content: center;
     box-sizing: border-box;
     flex: 0 0 auto;
-    height: 44px !important;
-    min-height: 44px !important;
-    max-height: 44px !important;
+    height: 44px;
+    min-height: 44px;
+    max-height: 44px;
     min-width: 44px;
-    margin: 0 !important;
-    padding: 0 12px !important;
+    margin: 0;
+    padding: 0 12px;
     border: 1px solid var(--ika-line);
     border-radius: 8px;
     background: var(--ika-bg);
     color: var(--ika-ink);
-    line-height: 1 !important;
+    line-height: 1;
     font-size: 14px;
 }
 .ika-image-viewer-dialog .ika-gallery-navigation>.ika-button,
@@ -2356,15 +2717,15 @@
 .ika-image-viewer-dialog[data-controls-visible=false]>.popup-body>.popup-content>.ika-image-viewer>:is(.ika-viewer-actions,.ika-gallery-navigation,.ika-zoom-reset),
 .ika-image-viewer-dialog[data-controls-visible=false]>.popup-content>.ika-image-viewer>.ika-viewer-actions,
 .ika-image-viewer-dialog[data-controls-visible=false]>.popup-content>.ika-image-viewer>.ika-gallery-navigation,
-.ika-image-viewer-dialog[data-controls-visible=false]>.popup-content>.ika-image-viewer>.ika-zoom-reset {display: none !important;}
-.ika-image-viewer-dialog>.popup-content {padding: 0 !important;}
+.ika-image-viewer-dialog[data-controls-visible=false]>.popup-content>.ika-image-viewer>.ika-zoom-reset {display: none;}
+.ika-image-viewer-dialog>.popup-content {padding: 0;}
 .ika-settings-dialog[data-panel-page] {
-    width: min(960px,calc(var(--ika-panel-width) - 24px)) !important;
-    height: min(800px,calc(var(--ika-panel-height) - 24px)) !important;
-    border-radius: 10px !important;
+    width: min(960px,calc(var(--ika-panel-width) - 24px));
+    height: min(800px,calc(var(--ika-panel-height) - 24px));
+    border-radius: 10px;
 }
-.ika-panel-page-content {display: flex; flex: 1 1 0 !important; min-height: 0 !important; overflow: hidden !important; padding: 0 !important;}
-.ika-settings-dialog[data-panel-page]>.popup-body>.ika-panel-page-content {flex: 1 1 0 !important; height: 0 !important; align-items: stretch; justify-content: flex-start;}
+.ika-panel-page-content {display: flex; flex: 1 1 0; min-height: 0; overflow: hidden; padding: 0;}
+.ika-settings-dialog[data-panel-page]>.popup-body>.ika-panel-page-content {flex: 1 1 0; height: 0; align-items: stretch; justify-content: flex-start;}
 .ika-image-parameters {display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; min-width: 0; overflow: hidden; text-align: left;}
 .ika-parameter-header {display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; padding: 12px 16px; border-bottom: 1px solid var(--ika-line);}
 .ika-parameter-header h3 {margin: 0; font-size: 16px;}
@@ -2379,7 +2740,7 @@
 .ika-parameter-extra pre {max-height: 320px; overflow: auto; white-space: pre; touch-action: pan-x pan-y; padding: 12px 0;}
 .ika-image-parameters-dialog .ika-page-controls {position: static; flex: none; background: var(--ika-bg);}
 @media(max-width:680px) {
-    .ika-settings-dialog[data-panel-page] {width: calc(var(--ika-panel-width) - 16px) !important; height: calc(var(--ika-panel-height) - 16px) !important;}
+    .ika-settings-dialog[data-panel-page] {width: calc(var(--ika-panel-width) - 16px); height: calc(var(--ika-panel-height) - 16px);}
 }
 .ika-image-parameters p:empty {display: none;}
 .ika-archive-trigger {
@@ -2390,7 +2751,7 @@
     overflow-wrap: anywhere;
 }
 .ika-archive-picker-dialog {
-    width: min(520px,100%) !important;
+    width: min(520px,100%);
     /* TT's popup minimum otherwise stretches long lists outside the panel. */
     min-height: 0;
     max-height: min(640px,100%);
@@ -2400,7 +2761,7 @@
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
-    overflow: hidden !important;
+    overflow: hidden;
 }
 .ika-archive-picker {
     display: flex;
@@ -2452,7 +2813,7 @@
 }
 .ika-floating-entry>.ika-fa-icon {font-size: 24px; pointer-events: none;}
 .ika-floating-options {display: grid; gap: 12px;}
-.ika-floating-options[hidden],.ika-floating-icon-choice[hidden] {display: none !important;}
+.ika-floating-options[hidden],.ika-floating-icon-choice[hidden] {display: none;}
 .ika-floating-icon-choice,.ika-floating-icon-preview {display: flex; align-items: center; gap: 12px; min-width: 0;}
 .ika-floating-icon-preview {flex: 1; overflow-wrap: anywhere; font-size: 13px;}
 .ika-floating-icon-preview>.ika-fa-icon {font-size: 24px; flex: none;}
@@ -2482,7 +2843,7 @@
 
 /* Keep the gallery's scroll range while replacing a page or refreshing its data. */
 .ika-history-list {display: flex; flex-direction: column;}
-.ika-history-list>.ika-pager {margin-top: auto; padding-top: 12px;}
+.ika-history-list>.ika-pager {margin-top: auto; padding: 12px 0 20px;}
 .ika-batch-export {display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; text-align: left;}
 .ika-batch-export>header {flex: none; padding: 16px; border-bottom: 1px solid var(--ika-line);}
 .ika-batch-export h3 {margin: 0; font-size: 17px;}
@@ -2497,8 +2858,8 @@
 
 .ika-prompt-switch{grid-column:2}
 .ika-tree-children{min-width:0}
-.ika-prompt-tree [hidden]{display:none!important}
-.ika-tree-expand,.ika-tree-edit{padding:4px;min-width:44px!important;min-height:44px!important;flex:0 0 44px}
+.ika-prompt-tree [hidden]{display:none}
+.ika-tree-expand,.ika-tree-edit{padding:4px;min-width:44px;min-height:44px;flex:0 0 44px}
 .ika-prompt-switch{display:inline-flex;position:relative;flex:0 0 42px;min-height:44px;align-items:center;cursor:pointer}
 .ika-prompt-switch input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .ika-prompt-switch-track{width:42px;height:24px;border-radius:24px;background:var(--ika-line);border:1px solid var(--ika-muted);box-sizing:border-box;pointer-events:none;transition:background .15s}
@@ -2580,7 +2941,7 @@
  .ika-character-bindings .ika-owner-avatar { width:48px; height:48px; flex-basis:48px; }
  .ika-character-bindings .ika-owner-row { gap:8px; padding:8px; }
 }
-@media(hover:hover) { .ika-character-bindings :is(button,summary):not(:disabled):hover { background:var(--ika-line); } }
+@media(hover:hover) { .ika-character-bindings :is(button,summary):not(:disabled):hover { background:var(--ika-soft); } }
 .ika-character-bindings button:not(:disabled):active { transform:translateY(1px); }
 .ika-character-bindings [aria-busy="true"]>.fa-rotate-right { animation:ika-binding-spin 1s linear infinite; }
 @keyframes ika-binding-spin { to { transform:rotate(360deg); } }
@@ -2588,8 +2949,7 @@
 
 .ika-toast .toast-message { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow-y: auto; }
 
-/* Prompt hierarchy and fixed operation slots. All colours originate in the host. */
-.ika-settings[data-section=resources]{--ika-bg: var(--mi-bg,var(--SmartThemeBlurTintColor));--ika-ink: var(--mi-ink,var(--SmartThemeBodyColor));--ika-line: var(--mi-line,var(--SmartThemeBorderColor));--ika-muted: var(--mi-muted,var(--SmartThemeEmColor,var(--SmartThemeBodyColor)));--ika-blue: var(--mi-blue,var(--SmartThemeEmColor,var(--SmartThemeBodyColor)));--ika-field: var(--mi-field,transparent);--ika-soft: var(--mi-soft,transparent)}
+/* Prompt hierarchy and fixed operation slots. Shares unified theme tokens. */
 .ika-prompt-tree{gap:10px}
 .ika-tree-node{min-inline-size:0;max-inline-size:100%;box-sizing:border-box}
 .ika-tree-root{border:1px solid var(--ika-theme-border,var(--SmartThemeBorderColor));border-radius:10px;padding:12px 16px;background:transparent}
@@ -2603,7 +2963,7 @@
 .ika-tree-children{min-inline-size:0}
 .ika-tree-root>.ika-tree-children{border-block-start:1px solid var(--ika-theme-border,var(--SmartThemeBorderColor));margin-block-start:10px;padding-block-start:8px}
 .ika-tree-node:not(.ika-tree-root)>.ika-prompt-module>.ika-tree-info{padding:8px 0 8px calc(6px + min(var(--ika-tree-depth),2)*4px);border-radius:6px}
-.ika-prompt-tree [hidden],.ika-nsfw-keywords [hidden]{display:none!important}
+.ika-prompt-tree [hidden],.ika-nsfw-keywords [hidden]{display:none}
 .ika-tree-icon{display:inline-grid;place-items:center;inline-size:32px;min-inline-size:32px;min-block-size:32px;padding:0;border:0;background:transparent;box-shadow:none;color:inherit;border-radius:6px;font-size:15px;cursor:pointer}
 .ika-tree-icon:focus-visible,.ika-keyword-chips:focus-visible{outline:2px solid var(--ika-theme-accent,var(--SmartThemeEmColor,var(--SmartThemeBodyColor)));outline-offset:2px}
 .ika-tree-icon:hover{color:var(--ika-theme-accent,var(--SmartThemeEmColor,var(--SmartThemeBodyColor)))}
@@ -2628,18 +2988,17 @@
 @supports (color:color-mix(in srgb,currentColor 10%,transparent)){
  .ika-tree-root{background:color-mix(in srgb,var(--ika-theme-bg,var(--SmartThemeBlurTintColor)) 40%,transparent)}
  .ika-tree-node:not(.ika-tree-root)>.ika-prompt-module>.ika-tree-info:hover,.ika-tree-icon:hover{background:color-mix(in srgb,var(--ika-theme-ink,var(--SmartThemeBodyColor)) 5%,transparent)}
- .ika-settings[data-section=resources]{--ika-muted: var(--mi-muted,color-mix(in srgb,var(--ika-theme-ink,var(--SmartThemeBodyColor)) 68%,transparent))}
 }
 @media(pointer:coarse){.ika-prompt-module{grid-template-columns:minmax(0,1fr) 44px 44px}.ika-tree-leading{flex-basis:44px}.ika-tree-icon{inline-size:44px;min-inline-size:44px;min-block-size:44px}.ika-keyword-header{grid-template-columns:44px minmax(0,1fr) 44px 44px}.ika-keyword-chip .ika-button{inline-size:44px;min-inline-size:44px;min-block-size:44px}}
 @media(max-width:680px){
- .ika-settings-dialog[data-layout=mobile]:not([data-section=overview]){width:var(--ika-panel-width)!important;height:var(--ika-panel-height)!important;max-width:var(--ika-panel-width)!important;max-height:var(--ika-panel-height)!important;margin:0!important;border:0!important;border-radius:0!important}
+ .ika-settings-dialog[data-layout=mobile]:not([data-section=overview]){width:var(--ika-panel-width);height:var(--ika-panel-height);max-width:var(--ika-panel-width);max-height:var(--ika-panel-height);margin:0;border:0;border-radius:0}
  .ika-settings-dialog[data-layout=mobile]:not([data-section=overview]) .ika-header{padding-block-start:env(safe-area-inset-top)}
  .ika-settings-dialog[data-layout=mobile]:not([data-section=overview]) .ika-panel-body{padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right));padding-block-end:max(16px,env(safe-area-inset-bottom))}
  .ika-tree-root{padding:12px}.ika-prompt-module{gap:6px}
  .ika-prompt-fields .ika-field{display:flex;flex-direction:column;align-items:stretch;gap:6px}
 }
 
-.ika-vibe-preview{display:grid;place-items:center;min-block-size:120px;max-block-size:260px;padding:12px;border:1px solid var(--ika-theme-border,var(--SmartThemeBorderColor));border-radius:10px;color:var(--ika-theme-accent,var(--SmartThemeEmColor,var(--SmartThemeBodyColor)));overflow:hidden}
+.ika-vibe-preview{display:grid;place-items:center;min-block-size:120px;max-block-size:260px;padding:12px;border:1px solid var(--ika-line);border-radius:10px;color:var(--ika-muted);overflow:hidden}
 .ika-vibe-preview img{max-inline-size:100%;max-block-size:230px;object-fit:contain}.ika-vibe-placeholder{display:flex;gap:10px;align-items:center}.ika-vibe-placeholder[hidden]{display:none}.ika-panel-save-status:empty{display:none}
 
 .ika-prompt-basics .ika-field{display:grid;grid-template-columns:8rem minmax(0,1fr);align-items:center;gap:6px 12px}
@@ -2657,54 +3016,101 @@
 .ika-size-options[hidden]{display:none}
 
 /* Prompt viewing has one scroll surface; text and translations grow naturally. */
-.ika-prompt-dialog { display:flex!important; flex-direction:column; min-height:0; max-height:calc(var(--ika-vv-height,100dvh) - 24px)!important; overflow:hidden!important; }
+.ika-prompt-dialog { display:flex; flex-direction:column; min-height:0; max-height:calc(var(--ika-vv-height,100dvh) - 24px); overflow:hidden; }
 .ika-prompt-dialog>.popup-body { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
-.ika-prompt-dialog>.popup-content,.ika-prompt-dialog>.popup-body>.popup-content { flex:1 1 auto; min-height:0; overflow-y:auto!important; overflow-x:hidden; touch-action:pan-y; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding-bottom:max(12px,env(safe-area-inset-bottom)); }
+.ika-prompt-dialog>.popup-content,.ika-prompt-dialog>.popup-body>.popup-content { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; touch-action:pan-y; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding-bottom:max(12px,env(safe-area-inset-bottom)); }
 .ika-prompt-dialog :is(.popup-controls,.ika-page-controls) { flex:none; padding-bottom:max(8px,env(safe-area-inset-bottom)); }
 .ika-prompt-view { flex:none; }
 .ika-settings p.ika-muted:empty,.ika-prompt-editor p.ika-muted:empty { display:none; }
 
-.ika-page-popup.ika-prompt-dialog { max-height:100%!important; }
+.ika-page-popup.ika-prompt-dialog { max-height:100%; }
 
 /* Account appearance. Swatches describe each choice even under another theme. */
 [data-ika-ui-theme=splatoon3],.ika-theme-option[data-sample=splatoon3] {
     --ika-paper:#232127; --ika-card:#363340; --ika-primary:#e7f23d; --ika-secondary:#6940d7;
     --ika-on-primary:#18161c; --ika-on-secondary:#f5f4f8; --ika-focus:#e7f23d;
+    --ika-kana-super:#e7f23d; --ika-kana-paint:#a37dff;
     --ika-subpage-header:var(--ika-secondary); --ika-on-subpage-header:var(--ika-on-secondary);
 }
 [data-ika-ui-theme=splatoon2],.ika-theme-option[data-sample=splatoon2] {
     --ika-paper:#24272a; --ika-card:#353b3b; --ika-primary:#f34b9c; --ika-secondary:#9cda32;
     --ika-on-primary:#1a151b; --ika-on-secondary:#1a151b; --ika-focus:#9cda32;
+    --ika-kana-super:#9cda32; --ika-kana-paint:#ff6db3;
+    --ika-subpage-header:var(--ika-primary); --ika-on-subpage-header:#ffffff;
 }
 [data-ika-ui-theme=splatoon1],.ika-theme-option[data-sample=splatoon1] {
     --ika-paper:#20242d; --ika-card:#2e3645; --ika-primary:#345fe4; --ika-secondary:#ff8a24;
     --ika-on-primary:#f5f4f8; --ika-on-secondary:#20170f; --ika-focus:#ff8a24;
+    --ika-kana-super:#ff8a24; --ika-kana-paint:#6c94ff;
+    --ika-subpage-header:var(--ika-primary); --ika-on-subpage-header:var(--ika-on-primary);
 }
 .ika-theme-option {display:flex; align-items:center; gap:10px; padding:8px 12px; min-height:46px; cursor:pointer; border:1px solid var(--ika-line); border-radius:6px;}
 .ika-theme-option input {width:18px; height:18px; flex:none; margin:0; accent-color:var(--ika-blue);}
 .ika-theme-option small {margin-inline-start:auto; white-space:nowrap;}
 .ika-theme-sample {width:30px; height:18px; border-radius:4px; border:1px solid var(--ika-muted); background:linear-gradient(115deg,var(--ika-primary) 50%,var(--ika-secondary) 51%);}
-.ika-theme-option[data-sample=tavern] .ika-theme-sample {background:linear-gradient(115deg,Canvas 50%,CanvasText 51%);}
-.ika-brand h2 {line-height:1.15;}
-
-
-@font-face {
-    font-family:"Splatoon GB9";
-    src:url("assets/ui/fonts/GB9.woff2") format("woff2");
-    font-weight:900; font-display:swap;
+.ika-theme-option[data-sample=tavern] .ika-theme-sample {
+    background:linear-gradient(115deg,var(--SmartThemeBlurTintColor,Canvas) 50%,var(--SmartThemeQuoteColor,var(--SmartThemeBodyColor,CanvasText)) 51%);
 }
+.ika-brand h2 {line-height:1.15;}
+.ika-brand-svg {display:none;}
+
+/* Fonts: Splatoon1 for display/logo/buttons + SplatoonCN (original wide bold CJK) for crisp UI body.
+ * Declare full 100..900 weight range + font-synthesis:none to completely prevent browser faux-bold bloating.
+ */
 @font-face {
-    font-family:"Splatoon BlitzMain";
-    src:url("assets/ui/fonts/Splatoon2-common.woff2") format("woff2");
-    font-display:swap;
+    font-family:"Splatoon1";
+    src:url("assets/ui/fonts/Splatoon1-common.woff2") format("woff2");
+    font-weight:100 900; font-display:swap;
     unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F;
 }
 @font-face {
-    font-family:"Splatoon BlitzMain";
-    src:url("assets/ui/fonts/Splatoon2JP-hiragana-katakana.woff2") format("woff2");
-    font-display:swap;
-    unicode-range:U+30A0-30FF;
+    font-family:"Splatoon1";
+    src:url("assets/ui/fonts/Splatoon1JP-hiragana-katakana.woff2") format("woff2");
+    font-weight:100 900; font-display:swap;
+    unicode-range:U+3040-30FF;
 }
+@font-face {
+    font-family:"Splatoon1";
+    src:url("assets/ui/fonts/Splatoon1-cjk-common.woff2") format("woff2");
+    font-weight:100 900; font-display:swap;
+    unicode-range:U+3000-303F,U+FF00-FFEF;
+}
+@font-face {
+    font-family:"Splatoon1";
+    src:url("assets/ui/fonts/Splatoon1CHzh-level2.woff2") format("woff2");
+    font-weight:100 900; font-display:swap;
+    unicode-range:U+4E00-9FFF;
+}
+@font-face {
+    font-family:"Splatoon1";
+    src:url("assets/ui/fonts/Splatoon1CHzh-level1.woff2") format("woff2");
+    font-weight:100 900; font-display:swap;
+    unicode-range:U+4E00-9FFF;
+}
+@font-face {
+    font-family:"Splatoon2";
+    src:url("assets/ui/fonts/Splatoon2-common.woff2") format("woff2");
+    font-weight:100 900; font-display:swap;
+    unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F;
+}
+@font-face {
+    font-family:"Splatoon2";
+    src:url("assets/ui/fonts/Splatoon2JP-hiragana-katakana.woff2") format("woff2");
+    font-weight:100 900; font-display:swap;
+    unicode-range:U+3040-30FF;
+}
+@font-face {
+    font-family:"SplatoonCN";
+    src:url("assets/ui/fonts/SplatoonCN-Body.woff2") format("woff2");
+    font-weight:100 900; font-display:swap;
+}
+
+/* Tavern theme semantic status colours */
+[data-ika-ui-theme=tavern] :is(.ika-field-error,.ika-panel-save-status,.ika-theme-status[data-failed=true],.ika-update-status[data-state=error]>span) {
+    color:var(--ika-danger);
+}
+[data-ika-ui-theme=tavern] .ika-update-status[data-state=success]>span {color:var(--ika-success);}
+[data-ika-ui-theme=tavern] .ika-update-status[data-state=warning]>span {color:var(--ika-warning);}
 
 [data-ika-ui-theme^=splatoon],
 [data-ika-ui-theme^=splatoon] :is(.ika-image-viewer,.ika-prompt-view,.ika-content-dialog),
@@ -2713,12 +3119,21 @@
     --ika-theme-border:var(--ika-line); --ika-theme-accent:var(--ika-focus); --ika-theme-bg:var(--ika-paper); --ika-theme-ink:var(--ika-ink);
     --ika-blue:var(--ika-focus); --ika-line:#151318; --ika-muted:#cdcbd4;
     --ika-soft:color-mix(in srgb,var(--ika-card) 86%,white);
+    --SmartThemeBorderColor:var(--ika-line);
+    --ika-display-font:"Splatoon1",system-ui,sans-serif;
+    --ika-body-font:"Splatoon2","SplatoonCN",system-ui,sans-serif;
     color:var(--ika-ink); background-color:var(--ika-bg); color-scheme:dark;
-    --ika-ui-font:"Splatoon BlitzMain","Splatoon GB9",system-ui,sans-serif;
-    font-family:var(--ika-ui-font);
+    font-family:var(--ika-body-font);
+    font-synthesis:none;
+    scrollbar-color:color-mix(in srgb,var(--ika-ink) 30%,var(--ika-card)) transparent;
 }
-[data-ika-ui-theme^=splatoon] :is(button,input,select,option,textarea,pre,code,h1,h2,h3,h4):not([class*="fa-"]) {
-    font-family:var(--ika-ui-font);
+[data-ika-ui-theme^=splatoon] :is(input,select,option,textarea,pre,code):not([class*="fa-"]) {
+    font-family:var(--ika-body-font);
+    font-weight:400;
+}
+[data-ika-ui-theme^=splatoon] :is(button,h1,h2,h3,h4,.ika-overview-copy strong,.ika-tabs button,.ika-segment):not([class*="fa-"]) {
+    font-family:var(--ika-display-font);
+    font-weight:400;
 }
 .ika-settings[data-ika-ui-theme^=splatoon][data-section] {
     background-image:url("assets/ui/camo-transparent-bg.png");
@@ -2745,7 +3160,7 @@
     content:none;
 }
 [data-ika-ui-theme^=splatoon] .ika-header[data-compact=false]::after {
-    content:""; position:absolute; inset:0 0 auto auto; width:52%; height:100%; z-index:-1;
+    content:""; position:absolute; inset:0 0 auto auto; width:56%; height:108%; z-index:-1;
     pointer-events:none; background:var(--ika-primary);
     -webkit-mask:url("assets/ui/ink-splat.svg") top right / 100% 100% no-repeat;
     mask:url("assets/ui/ink-splat.svg") top right / 100% 100% no-repeat;
@@ -2758,7 +3173,7 @@
 [data-ika-ui-theme=splatoon1] .ika-brand {--ika-squid:url("assets/ui/icons/S3_Icon_orange_squid.svg");}
 [data-ika-ui-theme^=splatoon] .ika-brand {
     position:relative; isolation:isolate; width:fit-content;
-    padding:13px 14px 17px 0;
+    padding:8px 10px 10px 0;
 }
 [data-ika-ui-theme^=splatoon] .ika-brand::after,
 [data-ika-ui-theme^=splatoon] .ika-brand h2::before {
@@ -2768,40 +3183,78 @@
     mask:url("assets/ui/title-splash.svg") center / contain no-repeat;
 }
 [data-ika-ui-theme^=splatoon] .ika-brand::after {
-    width:clamp(77px,21vw,95px); left:-12px; top:8%; transform:rotate(-24deg) scale(1.15);
+    width:clamp(77px,21vw,95px); left:-14px; top:6%; transform:rotate(-24deg) scale(1.36);
 }
 [data-ika-ui-theme^=splatoon] .ika-brand h2::before {
-    width:1.28em; right:-.67em; bottom:-.27em; transform:rotate(107deg);
+    width:68px; aspect-ratio:1; right:-12px; bottom:-8px; transform:rotate(107deg);
     background:var(--ika-secondary);
+    -webkit-mask:url("assets/ui/title-splash-br.svg") center / contain no-repeat;
+    mask:url("assets/ui/title-splash-br.svg") center / contain no-repeat;
 }
 [data-ika-ui-theme^=splatoon] .ika-brand::before {
-    content:""; flex:none; width:clamp(56px,15vw,70px); aspect-ratio:1; margin-right:-12px;
+    content:""; flex:none; width:clamp(54px,14vw,66px); aspect-ratio:1; margin-right:-16px; position:relative; z-index:2;
     background:var(--ika-squid) center / contain no-repeat;
-    transform:translateY(-4px) rotate(-16deg); filter:var(--ika-squid-tone,none);
+    transform:translateY(3px) rotate(-27deg); filter:var(--ika-squid-tone,none) drop-shadow(2px 3px 0 #141218);
 }
+[data-ika-ui-theme^=splatoon] #ika-settings .ika-brand h2,
 [data-ika-ui-theme^=splatoon] .ika-brand h2 {
-    transform:rotate(-4deg);
-    position:relative; isolation:isolate; display:flex; padding:2px 7px 2px 4px;
-    font-weight:900;
-    font-size:clamp(37px,8vw,46px) !important; letter-spacing:-2px !important; line-height:1.2;
-    color:white !important;
+    position:relative; isolation:isolate; display:flex; align-items:center;
+    padding:0; margin:0; color:#fff;
 }
-.ika-title-kana {display:none;}
+[data-ika-ui-theme^=splatoon] .ika-brand-plain {display:none;}
+[data-ika-ui-theme^=splatoon] .ika-brand-svg {
+    display:block;
+    width:clamp(174px,44vw,214px);
+    height:auto;
+    overflow:visible;
+}
+[data-ika-ui-theme^=splatoon] .ika-title-shadow text {
+    font-family:var(--ika-display-font);
+    font-size:70px;
+    font-weight:400;
+    stroke-linejoin:round;
+    stroke-linecap:round;
+    paint-order:stroke fill;
+}
+[data-ika-ui-theme^=splatoon] .ika-title-shadow-tl text {
+    fill:var(--ika-primary);
+    stroke:var(--ika-primary);
+    stroke-width:12px;
+}
+[data-ika-ui-theme^=splatoon] .ika-title-shadow-br text {
+    fill:var(--ika-secondary);
+    stroke:var(--ika-secondary);
+    stroke-width:14px;
+}
 [data-ika-ui-theme^=splatoon] .ika-title-char {
-    position:relative; color:#fff; -webkit-text-stroke:4px #1a1a1a;
-    paint-order:stroke fill; text-shadow:1px 1px 0 #1a1a1a, 2px 2px 0 var(--ika-secondary);
+    font-family:var(--ika-display-font);
+    font-size:70px;
+    font-weight:400;
+    fill:#fff;
+    stroke:#141218;
+    stroke-width:12px;
+    stroke-linejoin:round;
+    stroke-linecap:round;
+    paint-order:stroke fill;
+    -webkit-text-stroke-color:#141218;
 }
-[data-ika-ui-theme^=splatoon] .ika-title-char:nth-child(2) {transform:translateY(-2px);}
-[data-ika-ui-theme^=splatoon] .ika-title-accent {color:var(--ika-primary); transform:translateY(-2px);}
+[data-ika-ui-theme^=splatoon] .ika-title-accent {
+    fill:var(--ika-primary);
+}
 [data-ika-ui-theme^=splatoon] .ika-title-kana {
-    display:block; position:absolute; z-index:1; white-space:nowrap; pointer-events:none;
-    font:400 .36em/1 "Splatoon BlitzMain",system-ui,sans-serif; letter-spacing:0;
-    -webkit-text-stroke:2px #1a1a1a; paint-order:stroke fill; text-shadow:none;
+    font-family:var(--ika-display-font);
+    font-size:19px;
+    font-weight:400;
+    stroke:#141218;
+    stroke-width:6.5px;
+    stroke-linejoin:round;
+    stroke-linecap:round;
+    paint-order:stroke fill;
 }
-[data-ika-ui-theme^=splatoon] .ika-title-kana-super {left:0; top:75%; color:var(--ika-secondary);}
-[data-ika-ui-theme^=splatoon] .ika-title-kana-paint {right:-.2em; bottom:77%; color:var(--ika-primary);}
+[data-ika-ui-theme^=splatoon] .ika-title-kana-super {fill:var(--ika-kana-super,var(--ika-primary));}
+[data-ika-ui-theme^=splatoon] .ika-title-kana-paint {fill:var(--ika-kana-paint,var(--ika-secondary)); font-size:17.5px;}
 [data-ika-ui-theme^=splatoon] .ika-brand h2::after {
-    content:""; position:absolute; right:-10px; top:-5px; pointer-events:none;
+    content:""; position:absolute; right:-8px; top:-2px; pointer-events:none;
     width:9px; height:12px; border-radius:65% 50% 70% 40%; background:var(--ika-secondary);
     transform:rotate(28deg); box-shadow:7px -9px 0 -3px var(--ika-secondary);
 }
@@ -2810,8 +3263,10 @@
     transform:rotate(6deg); box-shadow:2px 3px #100f12;
 }
 [data-ika-ui-theme^=splatoon] .ika-header[data-compact=false] .ika-drawer-close::after {
-    content:""; position:absolute; width:21px; height:7px; top:-4px; right:1px;
-    transform:rotate(13deg); background:var(--ika-secondary); pointer-events:none;
+    content:""; position:absolute; width:24px; height:9px; top:-2px; right:-7px;
+    transform:rotate(38deg); background:var(--ika-secondary); pointer-events:none;
+    -webkit-mask:url("assets/ui/gesotown-tape.svg") center / 100% 100% no-repeat;
+    mask:url("assets/ui/gesotown-tape.svg") center / 100% 100% no-repeat;
 }
 [data-ika-ui-theme^=splatoon] .ika-header[data-compact=false] .ika-drawer-close:focus-visible {outline-color:white;}
 .ika-settings[data-ika-ui-theme^=splatoon][data-section=overview] .ika-panel-body {
@@ -2822,7 +3277,7 @@
     padding:3px max(18px,calc((100% - var(--ika-menu-width))/2)) 58px; box-sizing:border-box;
 }
 [data-ika-ui-theme^=splatoon] .ika-overview::after {
-    content:""; position:absolute; left:0; width:clamp(178px,38%,300px); height:52px;
+    content:""; position:absolute; left:0; width:clamp(232px,55%,360px); height:66px;
     bottom:0; pointer-events:none; background:var(--ika-secondary);
     -webkit-mask:url("assets/ui/ink-puddle.svg") bottom left / 100% 100% no-repeat;
     mask:url("assets/ui/ink-puddle.svg") bottom left / 100% 100% no-repeat;
@@ -2847,13 +3302,13 @@
     clip-path:var(--slant); background:var(--edge);
 }
 [data-ika-ui-theme^=splatoon] .ika-overview-row::after {inset:3px; z-index:-1; background:var(--fill);}
-[data-ika-ui-theme^=splatoon] .ika-overview-copy strong {font-size:17px; font-weight:900; -webkit-text-stroke:2.5px #000; paint-order:stroke fill;}
-[data-ika-ui-theme^=splatoon] .ika-overview-row:first-child strong {font-size:22px; font-weight:900;}
+[data-ika-ui-theme^=splatoon] .ika-overview-copy strong {font-size:17px; -webkit-text-stroke:2px #000; paint-order:stroke fill;}
+[data-ika-ui-theme^=splatoon] .ika-overview-row:first-child strong {font-size:21px;}
 [data-ika-ui-theme=splatoon1] .ika-overview-row:first-child strong,
 [data-ika-ui-theme=splatoon2] .ika-overview-row:first-child strong {-webkit-text-stroke-color:#fff;}
 [data-ika-ui-theme^=splatoon] .ika-overview-copy small {
-    padding:2px 7px; border:3.5px solid #fff; border-radius:5px;
-    background:#201e25; color:white; font-weight:800; line-height:1.2;
+    padding:2px 7px; border:3px solid #fff; border-radius:5px;
+    background:#201e25; color:white; line-height:1.2;
     opacity:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
 }
 [data-ika-ui-theme^=splatoon] .ika-overview-row > i {
@@ -2873,19 +3328,18 @@
 [data-ika-ui-theme^=splatoon] .ika-overview-row:nth-child(3) {--indent:2px; --trim:22px; --angle:-.65deg; z-index:1;}
 [data-ika-ui-theme^=splatoon] .ika-overview-row[data-destination=bindings] {--angle:-1.45deg; --indent:3px; --trim:16px; z-index:2;}
 [data-ika-ui-theme^=splatoon] .ika-overview-row[data-destination=images] {--angle:1.4deg; --indent:14px; --trim:2px; z-index:1;}
-[data-ika-ui-theme^=splatoon] .ika-overview-row[data-destination=preferences] {--angle:-1.25deg; --indent:5px; --trim:12px;}
+[data-ika-ui-theme^=splatoon] .ika-overview-row[data-destination=preferences] {--angle:-1.25deg; --indent:5px; --trim:12px; z-index:2;}
 [data-ika-ui-theme^=splatoon] .ika-overview-row:is(:first-child,:nth-child(3)) .ika-overview-copy::before {
-    content:""; position:absolute; right:15%; top:-3px; width:34px; height:9px;
+    content:""; position:absolute; right:15%; top:-5px; width:42px; height:11px;
     background:repeating-linear-gradient(115deg,var(--ika-primary) 0 6px,#17151b 6px 9px);
+    -webkit-mask:url("assets/ui/gesotown-tape.svg") center / 100% 100% no-repeat;
+    mask:url("assets/ui/gesotown-tape.svg") center / 100% 100% no-repeat;
     transform:rotate(7deg); pointer-events:none;
 }
 [data-ika-ui-theme^=splatoon] .ika-overview-row:nth-child(3) .ika-overview-copy::before {
-    right:9%; width:23px; transform:rotate(-11deg);
+    right:9%; width:32px; transform:rotate(-11deg);
 }
 [data-ika-ui-theme^=splatoon] .ika-overview-row:focus-visible {z-index:3;}
-.ika-settings-dialog[data-ika-ui-theme^=splatoon]:has(.ika-settings[data-section=overview]) {
-    width:min(440px,calc(var(--ika-panel-width) - 16px)) !important;
-}
 @media (prefers-reduced-motion:reduce) {
     [data-ika-ui-theme^=splatoon] .ika-overview-row:is(:hover,:active) {translate:none;}
 }
@@ -2895,75 +3349,109 @@
 [data-ika-ui-theme^=splatoon] .ika-tabs button[data-active=true] {border-color:var(--ika-blue); color:var(--ika-blue);}
 [data-ika-ui-theme^=splatoon] .ika-primary {background:var(--ika-primary); color:var(--ika-on-primary); border-color:var(--ika-line);}
 [data-ika-ui-theme^=splatoon] :is(.ika-field-error,.ika-panel-save-status,.ika-theme-status[data-failed=true],.ika-update-status[data-state=error]>span,.ika-danger) {color:#ffb6bc;}
-
 [data-ika-ui-theme^=splatoon] .ika-update-status[data-state=success]>span {color:#a4ebac;}
 [data-ika-ui-theme^=splatoon] .ika-update-status[data-state=warning]>span {color:#ffdb87;}
 [data-ika-ui-theme^=splatoon] .popup-controls :is(button,.menu_button) {background:var(--ika-surface); color:var(--ika-ink); border:1px solid var(--ika-line);}
 
-/* Single-line settings fields and text actions. */
-.ika-settings .ika-panel-body {
+/* Unified single-line settings fields, segmented toggles and actions */
+#ika-settings .ika-panel-body {
     --ika-input-size:14px;
+    --ika-control-track:min(46%, 172px);
 }
-.ika-settings .ika-panel-body :is(select,input:not([type]),input:is([type=text],[type=password],[type=url],[type=number],[type=search],[type=email])) {
+#ika-settings .ika-panel-body :is(select,input:not([type]),input:is([type=text],[type=password],[type=url],[type=number],[type=search],[type=email])) {
     box-sizing:border-box;
     flex:0 1 auto;
     align-self:center;
-    justify-self:start;
-    width:auto;
+    width:100%;
     max-width:100%;
     min-width:0;
-    height:36px;
-    min-height:36px;
-    padding:0 12px !important;
-    font-size:var(--ika-input-size) !important;
+    height:38px;
+    min-height:38px;
+    padding:0 12px;
+    font-size:var(--ika-input-size);
 }
-.ika-settings .ika-panel-body input:is(:not([type]),[type=text],[type=password],[type=url],[type=search],[type=email]) {
-    width:min(100%, 28ch);
+#ika-settings .ika-panel-body select {
+    padding-inline:12px 32px;
 }
-.ika-settings .ika-panel-body input[type=number] {width:min(100%, 12ch);}
-.ika-settings .ika-panel-body select {min-width:min(9ch,100%);}
-.ika-settings .ika-panel-body .ika-section > .ika-button,
-.ika-settings .ika-panel-body .ika-actions > .ika-button {
+#ika-settings .ika-panel-body .ika-section > .ika-button,
+#ika-settings .ika-panel-body .ika-actions > .ika-button {
     align-self:start;
     justify-self:start;
     flex:0 1 auto;
     width:fit-content;
     max-width:100%;
     min-height:36px;
-    padding:6px 12px;
+    padding:6px 14px;
     border-radius:6px;
     font-size:14px;
 }
-.ika-settings .ika-panel-body .ika-actions {gap:12px;}
-.ika-settings .ika-panel-body .ika-profile-actions {display:flex; flex-wrap:wrap;}
+#ika-settings .ika-panel-body .ika-actions {gap:12px;}
+#ika-settings .ika-panel-body .ika-profile-actions {display:flex; flex-wrap:wrap;}
 
-.ika-settings[data-ika-ui-theme=tavern] .ika-panel-body {
-    --ika-control-glow:color-mix(in srgb,var(--ika-ink) 65%,var(--ika-line));
-}
-.ika-settings[data-ika-ui-theme=tavern] :is(.ika-button,select,input:not([type]),input:is([type=text],[type=password],[type=url],[type=number],[type=search],[type=email])):is(:hover,:focus):not(:disabled) {
-    border-color:var(--ika-control-glow) !important;
-    box-shadow:0 0 4px color-mix(in srgb,var(--ika-control-glow) 24%,transparent) !important;
+/* Tavern interactive focus/hover accents (clean, non-!important so host custom CSS can override) */
+#ika-settings[data-ika-ui-theme=tavern] :is(.ika-button,select,input:not([type]),input:is([type=text],[type=password],[type=url],[type=number],[type=search],[type=email])):is(:hover,:focus-visible):not(:disabled) {
+    border-color:color-mix(in srgb,var(--ika-blue) 68%,var(--ika-line));
 }
 
-.ika-settings[data-ika-ui-theme^=splatoon] .ika-panel-body :is(select,input:not([type]),input:is([type=text],[type=password],[type=url],[type=number],[type=search],[type=email])) {
-    border:0 !important;
-    border-radius:7px !important;
-    background-color:#19181d !important;
-    color:#fff !important;
+/* Splatoon inputs, selects and segmented controls */
+#ika-settings[data-ika-ui-theme^=splatoon] .ika-panel-body :is(select,input:not([type]),input:is([type=text],[type=password],[type=url],[type=number],[type=search],[type=email])) {
+    border:0;
+    border-radius:7px;
+    background-color:#19181d;
+    color:#fff;
     text-shadow:none;
-    box-shadow:3px 3px 0 #0c0b10 !important;
+    box-shadow:3px 3px 0 #0c0b10;
 }
-.ika-settings[data-ika-ui-theme^=splatoon] .ika-panel-body :is(select,input:not([type]),input:is([type=text],[type=password],[type=url],[type=number],[type=search],[type=email])):focus {
-    background-color:var(--ika-focus) !important;
-    color:#141318 !important;
+#ika-settings[data-ika-ui-theme^=splatoon] .ika-panel-body select {
+    background-image:linear-gradient(45deg,transparent 50%,#fff 50%),linear-gradient(135deg,#fff 50%,transparent 50%);
+}
+#ika-settings[data-ika-ui-theme^=splatoon] .ika-panel-body :is(select,input:not([type]),input:is([type=text],[type=password],[type=url],[type=number],[type=search],[type=email])):focus {
+    background-color:var(--ika-focus);
+    color:#141318;
     caret-color:currentColor;
     outline:2px solid #141318;
     outline-offset:0;
     color-scheme:light;
 }
-.ika-settings[data-ika-ui-theme^=splatoon] input:focus::placeholder {color:#39333c; opacity:1;}
-@media (pointer:coarse) {
-    .ika-settings .ika-panel-body {--ika-input-size:16px;}
+#ika-settings[data-ika-ui-theme^=splatoon] .ika-panel-body select:focus {
+    background-image:linear-gradient(45deg,transparent 50%,#141318 50%),linear-gradient(135deg,#141318 50%,transparent 50%);
+}
+#ika-settings[data-ika-ui-theme^=splatoon] input:focus::placeholder {color:#39333c; opacity:1;}
+[data-ika-ui-theme^=splatoon] .ika-segmented {
+    border:0;
+    border-radius:7px;
+    background:#19181d;
+    box-shadow:3px 3px 0 #0c0b10;
+    padding:3px;
+    gap:3px;
+}
+[data-ika-ui-theme^=splatoon] .ika-segment {
+    border:0;
+    border-radius:5px;
+    color:#cdcbd4;
+}
+[data-ika-ui-theme^=splatoon] .ika-segment:hover:not(:disabled) {
+    background:rgba(255,255,255,.1);
+    color:#fff;
+}
+[data-ika-ui-theme^=splatoon] .ika-segment[aria-checked=true] {
+    background:var(--ika-focus);
+    color:#171519;
+    font-weight:400;
+}
+
+@media (max-width:680px), (pointer:coarse) {
+    #ika-settings .ika-panel-body {--ika-input-size:16px;}
+    #ika-settings .ika-panel-body :is(select,input:not([type]),input:is([type=text],[type=password],[type=url],[type=number],[type=search],[type=email])) {
+        height:44px;
+        min-height:44px;
+    }
+    #ika-settings .ika-panel-body .ika-section > .ika-button,
+    #ika-settings .ika-panel-body .ika-actions > .ika-button,
+    [data-ika-ui-theme=tavern] .ika-button {
+        min-height:44px;
+    }
+    .ika-segment {min-height:38px; padding:6px 12px;}
 }
 
 .ika-migration > summary {cursor:pointer; padding-block:10px; font-weight:700;}
@@ -2971,66 +3459,345 @@
 .ika-settings .ika-section-toolbar > .ika-sample-actions {
     width:auto; max-width:100%; margin-inline-start:auto; justify-content:flex-end; flex-wrap:wrap;
 }
-[data-ika-ui-theme=tavern] .ika-button {
-    min-height:36px; padding:6px 12px; border-radius:6px;
-}
 
-/* Keep host text effects outside the themed surface. The wordmark has its own ink offset. */
+/* Keep host text effects outside the themed surface. */
 [data-ika-ui-theme^=splatoon],
-[data-ika-ui-theme^=splatoon] :not(.ika-title-char) {text-shadow:none !important;}
+[data-ika-ui-theme^=splatoon] * {text-shadow:none;}
 
 /* The host can paint the dialog shell independently of the extension content. */
 :is(.ika-modal,.ika-page-popup,.ika-confirm-dialog)[data-ika-ui-theme^=splatoon] {
     --SmartThemeBodyColor:var(--ika-ink);
     --SmartThemeBlurTintColor:var(--ika-paper);
-    color:var(--ika-ink) !important;
+    color:var(--ika-ink);
 }
 :is(.ika-modal,.ika-page-popup)[data-ika-ui-theme^=splatoon],
 [data-ika-ui-theme^=splatoon] :is(.ika-confirmation-card,.ika-image-parameters,.ika-prompt-editor-card) {
-    background:var(--ika-paper) !important;
-    color:var(--ika-ink) !important;
+    background:var(--ika-paper);
+    color:var(--ika-ink);
 }
 :is(.ika-modal,.ika-page-popup)[data-ika-ui-theme^=splatoon] > :is(.popup-body,.popup-content),
 .ika-modal[data-ika-ui-theme^=splatoon] > .popup-body > :is(.popup-content,.popup-controls) {
-    background:transparent !important;
+    background:transparent;
     color:inherit;
 }
-.ika-modal[data-ika-ui-theme^=splatoon] .popup-controls .popup-button-ok {
-    background:#853346; color:#fff;
+.ika-modal[data-ika-ui-theme^=splatoon]:not(.ika-settings-dialog):not(.ika-image-viewer-dialog) {
+    background-image:url("assets/ui/octoarrow-transparent.png");
+    background-size:120px auto;
+    background-repeat:repeat;
 }
+.ika-modal[data-ika-ui-theme^=splatoon]:has(.ika-confirm-popup-body) > .popup-body > .popup-content {
+    display:flex; flex-direction:column; align-items:stretch; width:100%; box-sizing:border-box;
+}
+.ika-modal[data-ika-ui-theme^=splatoon]:has(.ika-confirm-popup-body) {
+    background-image:url("assets/ui/octoarrow-transparent.png");
+    background-size:120px auto;
+    background-repeat:repeat;
+    padding:0;
+}
+.ika-modal[data-ika-ui-theme^=splatoon]:has(.ika-confirm-popup-body) .popup-controls {
+    position:relative; padding:10px 16px 16px; gap:10px;
+}
+.ika-modal[data-ika-ui-theme^=splatoon]:has(.ika-confirm-popup-body) .popup-controls::after {
+    content:""; position:absolute; right:10px; bottom:15px; width:20px; height:20px;
+    background:var(--ika-secondary); pointer-events:none;
+    -webkit-mask:url("assets/ui/squid-tape-br.svg") center / contain no-repeat;
+    mask:url("assets/ui/squid-tape-br.svg") center / contain no-repeat;
+}
+.ika-confirm-popup-body,
+.ika-confirm-popup-body[data-ika-ui-theme^=splatoon] {
+    position:relative; display:flex; flex-direction:column; flex:1 1 auto; min-height:0;
+    width:100%; max-height:100%; overflow:hidden; box-sizing:border-box; text-align:left;
+    background:transparent; background-color:transparent;
+}
+.ika-confirm-popup-body > h3 {flex:none; width:100%; box-sizing:border-box;}
+.ika-confirm-popup-scroll {
+    flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
+    scrollbar-width:thin; padding:14px 16px 8px; box-sizing:border-box;
+}
+.ika-confirm-popup-scroll > p:first-child,
+.ika-confirm-popup-scroll > div:first-child > p:first-child {margin-top:0;}
+.ika-confirm-popup-scroll > p:last-child,
+.ika-confirm-popup-scroll > div:last-child {margin-bottom:0;}
 .ika-modal[data-ika-ui-theme^=splatoon],
 .ika-modal.ika-settings-dialog[data-layout=mobile][data-ika-ui-theme^=splatoon] {
-    border:0 !important; border-radius:0 !important;
+    border-width:0; border-style:none; border-radius:0;
     /* Equal corner slices turn the diagonal color split into two 45-degree miters. */
     border-image:linear-gradient(to bottom right,
         var(--ika-panel-edge,var(--ika-primary)) 50%,
         var(--ika-panel-shadow,var(--ika-secondary)) 50%
-    ) 25% / 3px / 3px stretch !important;
-    box-shadow:1.5px 1.5px 0 4.5px #141218 !important;
+    ) 25% / 3px / 3px stretch;
+    box-shadow:1.5px 1.5px 0 4.5px #141218;
 }
 .ika-modal[data-ika-ui-theme=splatoon3] {--ika-panel-edge:var(--ika-secondary); --ika-panel-shadow:var(--ika-primary);}
+.ika-modal[data-ika-ui-theme=splatoon2] {--ika-panel-edge:var(--ika-primary); --ika-panel-shadow:var(--ika-secondary);}
+.ika-modal[data-ika-ui-theme=splatoon1] {--ika-panel-edge:var(--ika-primary); --ika-panel-shadow:var(--ika-secondary);}
 [data-ika-ui-theme^=splatoon] .ika-header[data-compact=true]::before {background:var(--ika-subpage-header,var(--ika-primary));}
 [data-ika-ui-theme^=splatoon] .ika-header[data-compact=true] button {color:var(--ika-on-subpage-header,var(--ika-on-primary));}
 .ika-settings[data-ika-ui-theme^=splatoon] {border:0; border-radius:0;}
-[data-ika-ui-theme^=splatoon] :is(.ika-tabs,.ika-header[data-compact=true],.ika-prompt-tabs,.ika-section:not(:last-child),.ika-binding-row,.ika-vibe-item,.ika-vibe-choice) {
+[data-ika-ui-theme^=splatoon] :is(.ika-header[data-compact=true],.ika-tabs,.ika-section:not(:last-child),.ika-binding-row) {
     border-bottom:3px solid #171519;
+}
+[data-ika-ui-theme^=splatoon] .ika-tabs {
+    background:#19181d; padding:6px 8px 0; gap:4px;
+}
+[data-ika-ui-theme^=splatoon] .ika-tabs button {
+    border:0; border-radius:4px 4px 0 0; color:#cdcbd4;
+    transition:background-color .12s ease, color .12s ease, transform .1s ease;
+}
+[data-ika-ui-theme^=splatoon] .ika-tabs button:hover:not([data-active=true]) {
+    background:color-mix(in srgb,var(--ika-focus) 18%,var(--ika-card)); color:#fff;
 }
 [data-ika-ui-theme^=splatoon] .ika-tabs button[data-active=true] {
     background:var(--ika-focus); color:#19171d; border-color:transparent;
+    box-shadow:2px -2px 0 #100e14;
 }
+/* Subpage slanted street-tag headings */
+[data-ika-ui-theme^=splatoon] .ika-panel-body .ika-section > h3,
+[data-ika-ui-theme^=splatoon] .ika-vibe-header > h3 {
+    display:inline-flex; align-items:center; width:fit-content; max-width:100%;
+    padding:4px 16px 4px 11px; margin-bottom:2px; font-size:15.5px; line-height:1.3;
+    color:var(--ika-ink); background:var(--ika-card);
+    border-left:5px solid var(--ika-focus); border-radius:2px;
+    clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%);
+    filter:drop-shadow(3px 3px 0 #141218);
+}
+/* Config positive/negative secondary graffiti tabs */
+[data-ika-ui-theme^=splatoon] .ika-prompt-tabs {
+    border-bottom:0; padding:3px; gap:4px; border-radius:7px;
+    background:#19181d; box-shadow:3px 3px 0 #0c0b10;
+}
+[data-ika-ui-theme^=splatoon] .ika-prompt-tabs button {
+    border-bottom:0; border-radius:5px; min-height:38px; color:#cdcbd4; font-size:13px;
+}
+[data-ika-ui-theme^=splatoon] .ika-prompt-tabs button:hover:not([aria-selected=true]) {
+    background:rgba(255,255,255,.1); color:#fff;
+}
+[data-ika-ui-theme^=splatoon] .ika-prompt-tabs button[aria-selected=true] {
+    background:var(--ika-focus); color:#171519; border-bottom-color:transparent;
+}
+/* Buttons: tactile arcade press + vivid danger + visible size preset selection */
 [data-ika-ui-theme^=splatoon] :is(.ika-button,.ika-binding-icon,.ika-migration > summary),
 [data-ika-ui-theme^=splatoon] .popup-controls :is(button,.menu_button) {
-    background:var(--ika-card); color:var(--ika-ink); font-weight:700;
+    background:var(--ika-card); color:var(--ika-ink); font-weight:400;
     border:0; border-radius:3px; box-shadow:3px 3px 0 #100e14;
+    transition:transform .08s ease, box-shadow .08s ease, background-color .1s ease, color .1s ease;
 }
 [data-ika-ui-theme^=splatoon] .ika-migration > summary {padding-inline:12px;}
 [data-ika-ui-theme^=splatoon] .ika-button.ika-primary {background:var(--ika-primary); color:var(--ika-on-primary);}
-[data-ika-ui-theme^=splatoon] .ika-button.ika-danger {background:#692333; color:white;}
-[data-ika-ui-theme^=splatoon] .ika-button:is(:hover,:focus-visible):enabled {
+[data-ika-ui-theme^=splatoon] .ika-button.ika-danger {background:#c62648; color:#fff;}
+[data-ika-ui-theme^=splatoon] .ika-button:is(:hover,:focus-visible):enabled,
+[data-ika-ui-theme^=splatoon] .popup-controls :is(button,.menu_button):is(:hover,:focus-visible):enabled {
     background:var(--ika-focus); color:#171519;
 }
-[data-ika-ui-theme^=splatoon] :is(.ika-theme-option,.ika-sample-tile,.ika-tree-root,.ika-vibe-preview,.ika-owner-row,.ika-binding-nav,.ika-order-list) {
+[data-ika-ui-theme^=splatoon] :is(.ika-button,.ika-binding-icon,.ika-migration > summary):active:enabled,
+[data-ika-ui-theme^=splatoon] .popup-controls :is(button,.menu_button):active:enabled {
+    transform:translate(2px,2px); box-shadow:1px 1px 0 #100e14;
+}
+[data-ika-ui-theme^=splatoon] .ika-size-preset[data-selected=true] {
+    background:color-mix(in srgb,var(--ika-focus) 16%,var(--ika-card));
+    outline:3px solid var(--ika-focus); outline-offset:-3px;
+}
+[data-ika-ui-theme^=splatoon] .ika-size-preset[data-selected=true]:is(:hover,:focus-visible):enabled {
+    background:var(--ika-focus); color:#171519;
+}
+/* Collapsible sample prompt summary */
+[data-ika-ui-theme^=splatoon] .ika-sample-prompt > summary {
+    padding:0 14px; border-radius:4px; text-decoration:none;
+    background:var(--ika-card); box-shadow:3px 3px 0 #141218;
+}
+[data-ika-ui-theme^=splatoon] .ika-sample-prompt > summary:is(:hover,:focus-visible) {
+    background:var(--ika-focus); color:#171519;
+}
+/* Splatoon Toggle switch (.ika-prompt-switch) */
+[data-ika-ui-theme^=splatoon] .ika-prompt-switch-track {
+    background:#19181d; border:2px solid #0e0d12; box-shadow:2px 2px 0 #0c0b10;
+}
+[data-ika-ui-theme^=splatoon] .ika-prompt-switch-track::after {
+    background:#f5f4f8; width:16px; height:16px; margin:2px; box-shadow:1px 1px 0 #0c0b10;
+}
+[data-ika-ui-theme^=splatoon] .ika-prompt-switch input:checked + .ika-prompt-switch-track {
+    background:var(--ika-focus); border-color:#141218;
+}
+[data-ika-ui-theme^=splatoon] .ika-prompt-switch input:checked + .ika-prompt-switch-track::after {
+    background:#171519; transform:translateX(18px); box-shadow:none;
+}
+/* Splatoon custom radio geometry (paint guards live in @layer ika-hard-guards) */
+[data-ika-ui-theme^=splatoon] input[type=radio] {
+    display:inline-grid; place-content:center; flex:none;
+    width:20px; height:20px; padding:0; box-sizing:border-box; outline:0;
+    border-radius:50%; box-shadow:2px 2px 0 #141218;
+}
+[data-ika-ui-theme^=splatoon] input[type=radio]::before {
+    position:static; width:8px; height:8px; border-radius:50%; box-shadow:none;
+}
+[data-ika-ui-theme^=splatoon] input[type=radio]:focus-visible {outline:3px solid #fff; outline-offset:2px;}
+[data-ika-ui-theme^=splatoon] input[type=radio]:disabled {opacity:.55;}
+/* Splatoon cards & subviews */
+[data-ika-ui-theme^=splatoon] :is(.ika-theme-option,.ika-sample-tile,.ika-tree-root,.ika-vibe-preview,.ika-owner-row,.ika-binding-nav,.ika-profile-order,.ika-profile-export,.ika-prompt-export-ready,.ika-history-tile) {
     background-color:var(--ika-card); border:0; border-radius:4px; box-shadow:3px 3px 0 #141218;
+}
+[data-ika-ui-theme^=splatoon] .ika-profile-export-choices label[data-selected=true] {
+    outline:2px solid var(--ika-focus); outline-offset:-2px;
+    background:color-mix(in srgb,var(--ika-focus) 16%,var(--ika-paper));
+}
+[data-ika-ui-theme^=splatoon] .ika-prompt-export-ready {
+    position:relative; padding:14px 16px;
+}
+[data-ika-ui-theme^=splatoon] .ika-prompt-export-ready::before,
+[data-ika-ui-theme^=splatoon] .ika-prompt-view pre::before {
+    content:""; position:absolute; top:-6px; right:16px; width:44px; height:12px;
+    background:var(--ika-focus); transform:rotate(4deg); pointer-events:none;
+    -webkit-mask:url("assets/ui/gesotown-tape.svg") center / 100% 100% no-repeat;
+    mask:url("assets/ui/gesotown-tape.svg") center / 100% 100% no-repeat;
+}
+/* Theme-recolorable official SVG tapes & squid corner stickers */
+[data-ika-ui-theme^=splatoon] .ika-general-fields > .ika-field,
+[data-ika-ui-theme^=splatoon] .ika-vibe-workspace,
+[data-ika-ui-theme^=splatoon] .ika-vibe-encode-picker,
+[data-ika-ui-theme^=splatoon] .ika-confirmation-card,
+[data-ika-ui-theme^=splatoon] .ika-config-workspace,
+[data-ika-ui-theme^=splatoon] .ika-panel-body .ika-section,
+[data-ika-ui-theme^=splatoon] .ika-tree-root {
+    position:relative;
+}
+[data-ika-ui-theme^=splatoon] .ika-general-fields > .ika-field::before {
+    content:""; position:absolute; top:-4px; left:-4px; width:18px; height:18px;
+    background:var(--ika-focus); pointer-events:none;
+    -webkit-mask:url("assets/ui/squid-tape-tl.svg") center / contain no-repeat;
+    mask:url("assets/ui/squid-tape-tl.svg") center / contain no-repeat;
+}
+[data-ika-ui-theme^=splatoon] .ika-vibe-encode-picker::before {
+    content:""; position:absolute; top:-6px; left:14px; width:48px; height:13px; pointer-events:none; z-index:2;
+    background:var(--ika-focus); transform:rotate(-6deg);
+    -webkit-mask:url("assets/ui/gesotown-tape.svg") center / 100% 100% no-repeat;
+    mask:url("assets/ui/gesotown-tape.svg") center / 100% 100% no-repeat;
+}
+[data-ika-ui-theme^=splatoon] .ika-vibe-workspace::after,
+[data-ika-ui-theme^=splatoon] .ika-confirmation-card::after,
+[data-ika-ui-theme^=splatoon] .ika-prompt-tree > .ika-tree-root:first-of-type::after {
+    content:""; position:absolute; right:-4px; bottom:-4px; width:22px; height:22px;
+    background:var(--ika-secondary); pointer-events:none;
+    -webkit-mask:url("assets/ui/squid-tape-br.svg") center / contain no-repeat;
+    mask:url("assets/ui/squid-tape-br.svg") center / contain no-repeat;
+}
+[data-ika-ui-theme^=splatoon] .ika-config-workspace::before {
+    content:""; position:absolute; top:4px; right:18px; width:54px; height:15px; pointer-events:none; z-index:2;
+    background:var(--ika-focus); transform:rotate(5deg);
+    -webkit-mask:url("assets/ui/gesotown-tape.svg") center / 100% 100% no-repeat;
+    mask:url("assets/ui/gesotown-tape.svg") center / 100% 100% no-repeat;
+}
+.ika-settings[data-ika-ui-theme^=splatoon][data-section=generation] .ika-generation-column:last-child > .ika-section:last-child::before,
+.ika-settings[data-ika-ui-theme^=splatoon][data-section=images] .ika-section-pair > .ika-section:last-child::before,
+[data-ika-ui-theme^=splatoon] .ika-prompt-tree::before {
+    content:""; position:absolute; top:12px; right:14px; width:52px; height:14px; pointer-events:none; z-index:2;
+    background:var(--ika-secondary); transform:rotate(-5deg);
+    -webkit-mask:url("assets/ui/gesotown-tape.svg") center / 100% 100% no-repeat;
+    mask:url("assets/ui/gesotown-tape.svg") center / 100% 100% no-repeat;
+}
+/* Confirm dialogs (SillyTavern & TauriTavern) */
+[data-ika-ui-theme^=splatoon] .ika-confirmation-card {
+    background-color:var(--ika-paper);
+    background-image:url("assets/ui/octoarrow-transparent.png"); background-size:120px auto; background-repeat:repeat;
+    border:3px solid #141218; border-radius:4px; box-shadow:5px 5px 0 #100e14;
+    padding:0; overflow:visible;
+}
+[data-ika-ui-theme^=splatoon] .ika-confirmation-card > h3,
+[data-ika-ui-theme^=splatoon] .ika-confirm-popup-body > h3 {
+    position:relative; margin:0; padding:12px 16px; font-size:17px;
+    background:var(--ika-subpage-header,var(--ika-primary));
+    color:var(--ika-on-subpage-header,var(--ika-on-primary));
+    border-bottom:3px solid #141218;
+}
+[data-ika-ui-theme^=splatoon] .ika-confirmation-card > h3::after,
+[data-ika-ui-theme^=splatoon] .ika-confirm-popup-body > h3::after {
+    content:""; position:absolute; right:14px; top:8px; width:44px; height:12px; pointer-events:none;
+    background:var(--ika-focus); transform:rotate(6deg);
+    -webkit-mask:url("assets/ui/gesotown-tape.svg") center / 100% 100% no-repeat;
+    mask:url("assets/ui/gesotown-tape.svg") center / 100% 100% no-repeat;
+}
+[data-ika-ui-theme^=splatoon] .ika-confirmation-message {padding:14px 16px 6px;}
+[data-ika-ui-theme^=splatoon] .ika-confirmation-actions {padding:8px 16px 16px;}
+/* Fullscreen Image Viewer buttons & controls */
+.ika-image-viewer-dialog[data-ika-ui-theme^=splatoon] .ika-viewer-actions > .ika-button,
+.ika-image-viewer-dialog[data-ika-ui-theme^=splatoon] .ika-gallery-navigation > *,
+.ika-image-viewer-dialog[data-ika-ui-theme^=splatoon] .ika-zoom-reset,
+.ika-image-viewer-dialog[data-ika-ui-theme^=splatoon] > .ika-page-controls > .ika-button,
+.ika-image-viewer-dialog[data-ika-ui-theme^=splatoon] > .popup-body > .ika-page-controls > .ika-button {
+    border:0; border-radius:4px;
+    background:var(--ika-card); color:var(--ika-ink);
+    box-shadow:3px 3px 0 #100e14;
+}
+.ika-image-viewer-dialog[data-ika-ui-theme^=splatoon] .ika-viewer-actions > .ika-button.ika-danger {
+    background:#c62648; color:#fff;
+}
+.ika-image-viewer-dialog[data-ika-ui-theme^=splatoon] .ika-viewer-actions > .ika-button:is(:hover,:focus-visible):enabled,
+.ika-image-viewer-dialog[data-ika-ui-theme^=splatoon] .ika-gallery-navigation > .ika-button:is(:hover,:focus-visible):enabled,
+.ika-image-viewer-dialog[data-ika-ui-theme^=splatoon] .ika-zoom-reset:is(:hover,:focus-visible):enabled,
+.ika-image-viewer-dialog[data-ika-ui-theme^=splatoon] > .ika-page-controls > .ika-button:is(:hover,:focus-visible):enabled,
+.ika-image-viewer-dialog[data-ika-ui-theme^=splatoon] > .popup-body > .ika-page-controls > .ika-button:is(:hover,:focus-visible):enabled {
+    background:var(--ika-focus); color:#171519;
+}
+/* Gallery date badges, selection overlay, archive picker & batch export */
+[data-ika-ui-theme^=splatoon] .ika-date-row > label {
+    padding:4px 12px 4px 10px; border-radius:3px;
+    background:var(--ika-card); border-left:4px solid var(--ika-secondary);
+    box-shadow:2px 2px 0 #141218;
+}
+[data-ika-ui-theme^=splatoon] .ika-history-tile[data-selected=true] {outline:3px solid var(--ika-focus); outline-offset:0;}
+[data-ika-ui-theme^=splatoon] .ika-history-pick {background:rgba(20,18,24,.72); border-radius:0 0 6px 0;}
+.ika-archive-picker-dialog[data-ika-ui-theme^=splatoon],
+[data-ika-ui-theme^=splatoon] .ika-batch-export,
+[data-ika-ui-theme^=splatoon] .ika-image-parameters,
+.ika-prompt-dialog[data-ika-ui-theme^=splatoon],
+[data-ika-ui-theme^=splatoon] .ika-prompt-editor {
+    background-color:var(--ika-paper);
+    background-image:url("assets/ui/camo-transparent-bg.png"); background-size:250px;
+}
+[data-ika-ui-theme^=splatoon] .ika-archive-picker > h3,
+[data-ika-ui-theme^=splatoon] .ika-batch-export > header,
+[data-ika-ui-theme^=splatoon] .ika-parameter-header {
+    background:var(--ika-subpage-header,var(--ika-primary));
+    color:var(--ika-on-subpage-header,var(--ika-on-primary));
+    border-bottom:3px solid #141218;
+}
+[data-ika-ui-theme^=splatoon] .ika-archive-picker > h3 {padding:10px 14px; border-radius:4px; box-shadow:3px 3px 0 #141218;}
+[data-ika-ui-theme^=splatoon] .ika-archive-picker input {
+    border:0; border-radius:7px; background:#19181d; color:#fff; box-shadow:3px 3px 0 #0c0b10;
+}
+[data-ika-ui-theme^=splatoon] .ika-archive-option[aria-pressed=true] {
+    background:var(--ika-focus); color:#171519;
+}
+[data-ika-ui-theme^=splatoon] .ika-archive-option[aria-pressed=true] small {color:inherit;}
+/* Image parameters & Prompt viewer cards */
+[data-ika-ui-theme^=splatoon] .ika-parameter-grid {
+    padding:14px 16px; border-radius:4px; background:var(--ika-card); box-shadow:3px 3px 0 #141218;
+}
+[data-ika-ui-theme^=splatoon] .ika-image-parameters pre,
+[data-ika-ui-theme^=splatoon] .ika-prompt-view pre {
+    position:relative; padding:14px 16px; border:0; border-radius:4px;
+    background:var(--ika-card); box-shadow:3px 3px 0 #141218;
+}
+[data-ika-ui-theme^=splatoon] .ika-prompt-editor-card,
+[data-ika-ui-theme^=splatoon] .ika-prompt-editor-card > .ika-actions {background:transparent;}
+[data-ika-ui-theme^=splatoon] .ika-prompt-editor-field textarea {
+    border:0; border-radius:6px; background:#19181d; color:#fff; box-shadow:3px 3px 0 #0c0b10; padding:12px;
+}
+/* Character bindings subpage */
+[data-ika-ui-theme^=splatoon] .ika-character-bindings input[type="search"] {
+    border:0; border-radius:7px; background:#19181d; color:#fff; box-shadow:3px 3px 0 #0c0b10;
+}
+[data-ika-ui-theme^=splatoon] .ika-character-bindings .ika-owner-avatar {
+    background:var(--ika-paper); border:2px solid #141218;
+}
+[data-ika-ui-theme^=splatoon] .ika-character-bindings .ika-binding-confirm {
+    background:var(--ika-card); border:0; border-top:3px solid var(--ika-focus);
+    border-radius:4px; box-shadow:3px 3px 0 #141218;
+}
+[data-ika-ui-theme^=splatoon] .ika-character-bindings :is(.ika-owner-row,.ika-binding-nav):not(:disabled):hover {
+    background:color-mix(in srgb,var(--ika-focus) 18%,var(--ika-card));
+}
+[data-ika-ui-theme^=splatoon] .ika-order-row[data-active=true] {
+    background:color-mix(in srgb,var(--ika-focus) 18%,var(--ika-paper));
 }
 [data-ika-ui-theme^=splatoon] .ika-keyword-chip {
     gap:4px; padding:2px 8px; border:0; border-radius:999px;
@@ -3043,26 +3810,22 @@
 [data-ika-ui-theme^=splatoon] :is(.ika-keyword-header,.ika-keyword-chip) > button.ika-button:is(:hover,:focus-visible) {
     background:var(--ika-focus); color:#171519;
 }
+[data-ika-ui-theme^=splatoon] :is(.ika-keyword-header,.ika-keyword-chip) > button.ika-button:active:enabled {
+    transform:none; box-shadow:none;
+}
 [data-ika-ui-theme^=splatoon] .ika-theme-option:has(input:checked),
 [data-ika-ui-theme^=splatoon] .ika-sample-tile[aria-pressed=true] {outline:3px solid var(--ika-blue); outline-offset:0;}
-.ika-settings[data-ika-ui-theme^=splatoon] textarea {border:0 !important; box-shadow:3px 3px 0 #141218;}
-/* Host themes can mark native checkbox paint as important, including when checked. */
+#ika-settings[data-ika-ui-theme^=splatoon] textarea {border:0; box-shadow:3px 3px 0 #141218;}
+/* Non-!important geometry for Splatoon custom checkbox (paint guards live in @layer ika-hard-guards). */
 [data-ika-ui-theme^=splatoon] input[type=checkbox]:not(.ika-prompt-switch input) {
-    appearance:none !important; display:inline-grid; place-content:center; flex:none;
+    display:inline-grid; place-content:center; flex:none;
     width:20px; height:20px; padding:0; box-sizing:border-box;
-    border:0 !important; border-radius:3px !important;
-    background:color-mix(in srgb,var(--ika-focus) 34%,var(--ika-card)) !important;
-    box-shadow:2px 2px 0 #141218 !important;
-    outline:0; filter:none !important; transform:none !important;
+    outline:0; border-radius:3px; box-shadow:2px 2px 0 #141218;
 }
-[data-ika-ui-theme^=splatoon] input[type=checkbox]:not(.ika-prompt-switch input):checked {background:var(--ika-focus) !important;}
 [data-ika-ui-theme^=splatoon] input[type=checkbox]:not(.ika-prompt-switch input)::before {
-    content:"" !important; position:static; width:13px; height:12px; background:#171519 !important; box-shadow:none !important;
+    position:static; width:13px; height:12px; box-shadow:none;
     clip-path:polygon(0 50%,19% 32%,42% 56%,81% 3%,100% 17%,45% 98%);
-    transform:scale(0) !important;
 }
-[data-ika-ui-theme^=splatoon] input[type=checkbox]:not(.ika-prompt-switch input):checked::before {transform:none !important;}
-[data-ika-ui-theme^=splatoon] input[type=checkbox]:not(.ika-prompt-switch input)::after {content:none !important;}
 [data-ika-ui-theme^=splatoon] input[type=checkbox]:not(.ika-prompt-switch input):focus-visible {outline:3px solid white; outline-offset:2px;}
 [data-ika-ui-theme^=splatoon] input[type=checkbox]:disabled {opacity:.55;}
 
@@ -3085,48 +3848,179 @@
 }
 [data-ika-ui-theme^=splatoon] .ika-icon-option:is([aria-pressed=true],:hover,:focus-visible) > small {color:inherit;}
 
-/* Field descriptions occupy their own row below the label and control. */
-.ika-settings .ika-panel-body :is(.ika-field,.ika-base-switch-row,.ika-switch-row:where(:has(>span:first-child))) {
+/* Unified form row alignment: every select/input in a section shares one clean right column;
+ * segmented controls hug their compact text cleanly on the same right baseline.
+ */
+#ika-settings .ika-panel-body :is(.ika-field,.ika-base-switch-row,.ika-switch-row:where(:has(>span:first-child))) {
     display:flex; flex-flow:row wrap; align-items:center; justify-content:space-between;
-    gap:8px 16px; width:100%; max-width:32rem; min-width:0; box-sizing:border-box;
+    gap:8px 16px; width:100%; max-width:38rem; min-width:0; box-sizing:border-box;
 }
-.ika-settings .ika-panel-body :is(.ika-field,.ika-base-switch-row,.ika-switch-row) > span:first-child {
+#ika-settings .ika-panel-body :is(.ika-field,.ika-base-switch-row,.ika-switch-row) > span:first-child {
     flex:1 1 8rem; min-width:0; text-align:start; overflow-wrap:anywhere;
 }
-.ika-settings .ika-panel-body :is(.ika-field,.ika-switch-row) > small.ika-muted {
+#ika-settings .ika-panel-body :is(.ika-field,.ika-switch-row) > small.ika-muted {
     flex:0 0 100%; width:100%; text-align:start; font-size:12px; line-height:1.5; color:var(--ika-muted);
 }
-.ika-settings .ika-panel-body .ika-field > small.ika-muted:empty {display:none;}
-.ika-settings .ika-field-controls {
+#ika-settings .ika-panel-body .ika-field > small.ika-muted:empty {display:none;}
+#ika-settings .ika-field-controls {
     display:flex; flex-direction:column; align-items:flex-end; gap:4px;
-    flex:0 1 auto; min-width:0; max-width:min(100%,240px);
+    flex:0 0 var(--ika-control-track); width:var(--ika-control-track); min-width:0; max-width:100%;
+    margin-inline-start:auto;
 }
-.ika-settings .ika-panel-body .ika-field-controls > :is(input,select) {align-self:flex-end;}
-.ika-settings .ika-field-controls:has(> select) {flex:0 0 min(52%,240px);}
-.ika-settings .ika-panel-body .ika-field-controls > select {width:100%;}
-.ika-settings .ika-field-controls > .ika-field-error {align-self:start; overflow-wrap:anywhere;}
-.ika-settings .ika-panel-body .ika-field:has(textarea),
-.ika-settings .ika-panel-body .ika-grid .ika-field {
+#ika-settings .ika-field-long > .ika-field-controls {
+    flex:0 0 min(62%, 272px); width:min(62%, 272px);
+}
+#ika-settings .ika-field-controls.ika-field-controls-segmented {
+    flex:0 1 auto; width:auto; max-width:100%;
+}
+#ika-settings .ika-field-controls:has(> input[type=number]),
+#ika-settings .ika-field-controls:has(> input[data-prompt-param=count]) {
+    flex:0 0 min(32%, 120px); width:min(32%, 120px);
+}
+#ika-settings .ika-panel-body .ika-field-controls > :is(input,select,.ika-key-input) {
+    width:100%; align-self:flex-end;
+}
+#ika-settings .ika-field-controls > .ika-field-error {align-self:start; overflow-wrap:anywhere;}
+
+#ika-settings .ika-general-fields,
+#ika-settings .ika-selection-fields,
+#ika-settings .ika-image-control-fields {
+    display:grid; grid-template-columns:minmax(0,1fr); gap:12px; min-width:0;
+}
+#ika-settings .ika-general-fields > .ika-field,
+#ika-settings .ika-selection-fields > .ika-field,
+#ika-settings .ika-image-control-fields > .ika-field {
+    max-width:none; padding:12px 14px; border:1px solid var(--ika-line); border-radius:8px; background:var(--ika-soft);
+}
+#ika-settings .ika-general-fields > .ika-field > span:first-child,
+#ika-settings .ika-selection-fields > .ika-field > span:first-child,
+#ika-settings .ika-image-control-fields > .ika-field > span:first-child {
+    flex:1 1 5rem;
+}
+[data-ika-ui-theme^=splatoon] .ika-general-fields > .ika-field,
+[data-ika-ui-theme^=splatoon] .ika-selection-fields > .ika-field,
+[data-ika-ui-theme^=splatoon] .ika-image-control-fields > .ika-field {
+    border:0; border-radius:4px; background:var(--ika-card); box-shadow:3px 3px 0 #141218;
+}
+@container miao-settings (min-width:681px) {
+    #ika-settings .ika-selection-fields,
+    #ika-settings .ika-image-control-fields {
+        grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 20px; align-items:stretch;
+    }
+}
+
+/* Config right column: generation params + compact Vibe card picker */
+.ika-config-side {display:flex; flex-direction:column; gap:20px; min-width:0;}
+.ika-config-side > .ika-section:not(:last-child),
+[data-ika-ui-theme^=splatoon] .ika-config-side > .ika-section:not(:last-child) {border-bottom:0; padding-bottom:0;}
+.ika-config-vibes {padding-top:16px; border-top:1px solid var(--ika-line);}
+[data-ika-ui-theme^=splatoon] .ika-config-vibes {border-top:3px solid #171519;}
+.ika-vibe-choices {
+    display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,172px),1fr));
+    gap:10px; max-height:300px; overflow-y:auto; padding:2px 4px 6px 2px; align-content:start; min-width:0;
+}
+.ika-vibe-choices > p {grid-column:1 / -1; margin:0;}
+.ika-vibe-choice {
+    display:flex; flex-direction:column; gap:10px; min-width:0; padding:10px 12px;
+    border:1px solid var(--ika-line); border-radius:8px; background:var(--ika-soft);
+}
+#ika-settings .ika-vibe-choice > .ika-switch-row {max-width:none; gap:8px; flex-wrap:nowrap;}
+#ika-settings .ika-vibe-choice > .ika-switch-row > span:first-child {
+    flex:1 1 0; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.ika-vibe-choice > p {margin:0; font-size:12px;}
+.ika-vibe-choice[data-selected=true] {grid-column:1 / -1; border-color:var(--ika-blue);}
+[data-ika-ui-theme^=splatoon] .ika-vibe-choice {
+    border:0; border-radius:4px; background:var(--ika-card); box-shadow:3px 3px 0 #141218;
+}
+[data-ika-ui-theme^=splatoon] .ika-vibe-choice[data-selected=true] {
+    outline:2px solid var(--ika-focus); outline-offset:-2px;
+}
+
+/* Vibe management tab: header toolbar + 2-column detail workspace card */
+.ika-vibe-header {justify-content:space-between; align-items:center;}
+.ika-vibe-header > h3 {margin:0;}
+.ika-vibe-header > a {
+    font-size:13px; color:var(--ika-blue); text-decoration:none;
+    padding:4px 10px; border-radius:999px; border:1px solid var(--ika-line); background:var(--ika-soft);
+}
+.ika-vibe-header > a:is(:hover,:focus-visible) {text-decoration:underline;}
+[data-ika-ui-theme^=splatoon] .ika-vibe-header > a {
+    color:var(--ika-ink); border:0; border-radius:4px; background:var(--ika-card); box-shadow:2px 2px 0 #141218;
+}
+[data-ika-ui-theme^=splatoon] .ika-vibe-header > a:is(:hover,:focus-visible) {
+    background:var(--ika-focus); color:#171519; text-decoration:none;
+}
+.ika-vibe-workspace {
+    display:grid; grid-template-columns:minmax(0,1fr); gap:16px; padding:16px;
+    border:1px solid var(--ika-line); border-radius:10px; background:var(--ika-soft); min-width:0;
+}
+[data-ika-ui-theme^=splatoon] .ika-vibe-workspace {
+    border:0; border-radius:4px; background:var(--ika-card); box-shadow:4px 4px 0 #141218;
+}
+@container miao-settings (min-width:640px) {
+    .ika-vibe-workspace {grid-template-columns:220px minmax(0,1fr); gap:20px; align-items:start;}
+}
+.ika-vibe-workspace .ika-vibe-preview {
+    width:100%; min-block-size:150px; max-block-size:280px; aspect-ratio:3 / 4; box-sizing:border-box;
+}
+.ika-vibe-workspace .ika-vibe-preview[data-state=encoding-only] {aspect-ratio:auto; min-block-size:120px;}
+[data-ika-ui-theme^=splatoon] .ika-vibe-workspace .ika-vibe-preview {
+    background-color:var(--ika-paper); box-shadow:inset 0 0 0 2px #141218;
+}
+.ika-vibe-meta {display:flex; flex-direction:column; gap:14px; min-width:0;}
+.ika-vibe-encode-picker {display:flex; flex-direction:column; gap:10px; min-width:0;}
+.ika-vibe-encode-picker .ika-vibe-preview {cursor:pointer;}
+#ika-settings .ika-vibe-meta .ika-field {max-width:none;}
+#ika-settings .ika-vibe-meta .ika-field-controls,
+#ika-settings .ika-vibe-meta .ika-field-controls:has(> input[type=number]) {flex:0 0 min(64%, 260px); width:min(64%, 260px);}
+.ika-vibe-tags {display:flex; flex-wrap:wrap; gap:8px; align-items:center;}
+.ika-vibe-tag {
+    display:inline-flex; align-items:center; padding:3px 10px; border-radius:999px;
+    font-size:12px; line-height:1.4; border:1px solid var(--ika-line); background:var(--ika-field); color:var(--ika-ink);
+}
+[data-ika-ui-theme^=splatoon] .ika-vibe-tag {
+    border:0; background:var(--ika-paper); box-shadow:2px 2px 0 #141218;
+}
+.ika-vibe-card-actions {margin-top:auto; padding-top:4px; justify-content:flex-start;}
+
+#ika-settings .ika-panel-body .ika-field:has(textarea),
+#ika-settings .ika-panel-body .ika-param-grid .ika-field {
     flex-flow:column nowrap; align-items:flex-start; justify-content:flex-start;
     gap:6px; max-width:none;
 }
-.ika-settings .ika-panel-body :is(.ika-field:has(textarea),.ika-grid .ika-field) > span:first-child {flex:none;}
-.ika-settings .ika-field:has(textarea) .ika-field-controls,
-.ika-settings .ika-field textarea {width:100%; max-width:100%; box-sizing:border-box;}
-.ika-key-input {position:relative; display:block; max-width:100%;}
-.ika-settings .ika-panel-body .ika-key-input input:is([type=text],[type=password]) {width:100%; padding-inline-end:42px !important;}
+#ika-settings .ika-panel-body :is(.ika-field:has(textarea),.ika-param-grid .ika-field) > span:first-child {flex:none;}
+#ika-settings .ika-field:has(textarea) .ika-field-controls,
+#ika-settings .ika-field textarea {flex:none; width:100%; max-width:100%; box-sizing:border-box;}
+.ika-key-input {position:relative; display:block; width:100%; max-width:100%;}
+#ika-settings .ika-panel-body .ika-key-input input:is([type=text],[type=password]) {width:100%; padding-inline-end:42px;}
 .ika-key-eye {
     position:absolute; inset-inline-end:0; top:0; bottom:0; width:40px;
     border:0; background:transparent; color:var(--ika-ink); cursor:pointer;
 }
-.ika-settings .ika-grid {
+@container miao-settings (max-width:460px) {
+    #ika-settings .ika-field-controls:not(.ika-field-controls-segmented) {
+        flex:0 0 min(56%, 220px); width:min(56%, 220px);
+    }
+    #ika-settings .ika-field-controls:has(> input[type=number]),
+    #ika-settings .ika-field-controls:has(> input[data-prompt-param=count]) {
+        flex:0 0 min(38%, 120px); width:min(38%, 120px);
+    }
+}
+
+#ika-settings .ika-param-grid {
     display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr)); gap:16px;
 }
-.ika-settings .ika-grid .ika-field-controls {flex:0 1 auto; width:100%; max-width:100%; align-items:flex-start;}
-.ika-settings .ika-panel-body .ika-grid .ika-field-controls > :is(input,select) {
+#ika-settings .ika-param-grid > .ika-param-row-start {grid-column-start:1;}
+#ika-settings .ika-param-grid .ika-field-controls,
+#ika-settings .ika-param-grid .ika-field-controls:has(> input[type=number]) {
+    flex:0 1 auto; width:100%; max-width:100%; align-items:flex-start; margin-inline-start:0;
+}
+#ika-settings .ika-panel-body .ika-param-grid .ika-field-controls > :is(input,select) {
     align-self:flex-start; width:100%; max-width:240px;
 }
-.ika-settings :is(.ika-prompt-fields,.ika-base-switches,.ika-prompt-presets) {gap:16px;}
+#ika-settings :is(.ika-prompt-fields,.ika-base-switches,.ika-prompt-presets) {gap:16px;}
+
 .ika-migration > .ika-section {padding:20px; min-width:0;}
 .ika-migration > .ika-section:has(> .ika-button:first-child) {padding-top:0;}
 /* Migration comparison */
@@ -3161,11 +4055,12 @@
 .ika-section-pair > .ika-section {min-width:0;}
 .ika-settings .ika-gallery-tools {display:flex; flex-wrap:wrap; gap:12px; margin-top:16px;}
 .ika-profile-section > .ika-prompt-export-ready {grid-column:1/-1;}
-@container miao-settings (min-width:761px) {
-    .ika-section-pair:has(> :nth-child(2)) {grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px;}
+@container miao-settings (min-width:621px) {
+    .ika-section-pair:not(:has(> :nth-child(2))) {grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px;}
 }
-
-.ika-history-list input[type=checkbox][hidden] {display:none !important;}
+@container miao-settings (min-width:761px) {
+    .ika-section-pair {grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px;}
+}
 
 .ika-image-stage {
     position: absolute;
@@ -3176,3 +4071,40 @@
     pointer-events: none;
 }
 .ika-image-stage > img { width: 1px; height: 1px; }
+
+.view-mode-overlay.ika-controls-on-demand .ika-image-menu-toggle {display:none;}
+.view-mode-overlay.ika-controls-on-demand .ika-image-operations {
+    position:static; opacity:1; visibility:inherit; transform:none; pointer-events:auto; transition:none;
+}
+.ika-controls-on-demand .ika-image-tools {
+    opacity:1;
+    transition:opacity 180ms ease-out, visibility 0s;
+}
+@media (hover:hover) {
+    .ika-controls-on-demand:not(:hover):not(:has(:focus-visible)) .ika-image-tools {
+        opacity:0;
+        visibility:hidden;
+        transition-delay:60ms, 240ms;
+    }
+}
+@media (hover:none) {
+    .ika-controls-on-demand:not(.ika-controls-revealed) .ika-image-tools {
+        opacity:0;
+        visibility:hidden;
+        transition-delay:0s, 180ms;
+    }
+    .view-mode-flat.ika-controls-on-demand {row-gap:0;}
+    .view-mode-flat.ika-controls-on-demand .ika-image-tools {
+        max-height:8rem;
+        transition:opacity 180ms ease-out, visibility 0s, max-height 180ms ease, margin-top 180ms ease;
+    }
+    .view-mode-flat.ika-controls-on-demand:not(.ika-controls-revealed) .ika-image-tools {
+        max-height:0;
+        margin-top:0;
+        overflow:clip;
+        transition-delay:0s, 180ms, 0s, 0s;
+    }
+}
+@media (prefers-reduced-motion:reduce) {
+    .ika-image-card.ika-controls-on-demand .ika-image-tools {transition:none;}
+}

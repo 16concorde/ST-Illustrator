@@ -4,9 +4,33 @@ export function configPatch(before,after,path=[]){
     if(before&&after&&typeof before==='object'&&typeof after==='object'&&!Array.isArray(before)&&!Array.isArray(after))return [...new Set([...Object.keys(before),...Object.keys(after)])].flatMap(key=>configPatch(before[key],after[key],[...path,key]));
     return [{path,value:after===undefined?undefined:structuredClone(after)}];
 }
+const DANGEROUS_KEYS=new Set(['__proto__','constructor','prototype']);
+const isContainer=value=>Boolean(value)&&typeof value==='object';
+function assertSafePath(path){
+    for(const key of path)if(DANGEROUS_KEYS.has(key))throw Error('非法配置路径键：'+String(key));
+}
 export function applyConfigPatch(config,patch){
-    const next=structuredClone(config);
-    for(const {path,value} of patch){let target=next;for(const key of path.slice(0,-1))target=target[key]??={};if(value===undefined)delete target[path.at(-1)];else target[path.at(-1)]=structuredClone(value);}
+    let next=config===undefined?undefined:structuredClone(config);
+    for(const {path,value} of patch){
+        assertSafePath(path);
+        if(!path.length){next=value===undefined?undefined:structuredClone(value);continue;}
+        if(value===undefined){
+            let target=next;
+            for(const key of path.slice(0,-1)){
+                if(!isContainer(target)||!Object.hasOwn(target,key)){target=null;break;}
+                target=target[key];
+            }
+            if(isContainer(target))delete target[path.at(-1)];
+            continue;
+        }
+        if(!isContainer(next))next={};
+        let target=next;
+        for(const key of path.slice(0,-1)){
+            if(!isContainer(target[key]))target[key]={};
+            target=target[key];
+        }
+        target[path.at(-1)]=structuredClone(value);
+    }
     return next;
 }
 

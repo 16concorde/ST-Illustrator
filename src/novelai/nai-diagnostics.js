@@ -4,6 +4,7 @@ export function naiRuntime(){
     return {tt,ios:/iPad|iPhone|iPod/.test(nav?.userAgent||'')||nav?.platform==='MacIntel'&&nav?.maxTouchPoints>1};
 }
 export function reportNAIFailure(error,{phase,source,protocol,httpStatus,runtime=naiRuntime(),onDiagnostic=()=>{}}){
+    if(error?.diagnosticCode)return error;
     if(error.responseBodyFailure)phase='body';
     const status=Number.isInteger(error.status)&&error.status>=100?error.status:Number.isInteger(error.responseStatus)&&error.responseStatus>=100?error.responseStatus:Number.isInteger(httpStatus)&&httpStatus>=100?httpStatus:null;
     const name=['TypeError','TimeoutError','AbortError'].includes(error.name)?error.name:'Error';

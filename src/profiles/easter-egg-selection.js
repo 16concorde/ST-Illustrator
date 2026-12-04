@@ -24,6 +24,6 @@ export function generationCandidates(parsed,{streaming=false,eggEnabled=false}={
         // A later token can add another separator/tag. Keep just the tail until
         // completion even with an explicit marker, so ambiguous output is safe.
         if(eggEnabled&&streaming&&block===last)return [];
-        return [{block,egg:eggEnabled&&block===last&&(!streaming||block===parsed.marked)}];
+        return [{block,egg:eggEnabled&&block===parsed.marked}];
     });
 }

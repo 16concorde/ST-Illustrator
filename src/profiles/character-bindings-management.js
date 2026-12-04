@@ -7,11 +7,11 @@ import {createBindingLRU} from './character-bindings-index.js';
 // Browsing has no relationship to the generation session's selected owners.
 export function createCharacterBindingsManagement({storage,host,locks=globalThis.navigator?.locks}){
     const cache=createBindingLRU(),inflight=new Map(),pendingSaves=new Map(),listeners=new Set();let activeScope=host.scope(),index=null,queue=Promise.resolve();
-    function checkScope(expected=activeScope){if(host.scope()!==expected){cache.clear();index=null;inflight.clear();activeScope=host.scope();throw Error('账户或数据集已改变，请重新进入管理');}}
+    function checkScope(expected=activeScope){if(host.scope()!==expected){cache.clear();index=null;inflight.clear();pendingSaves.clear();activeScope=host.scope();throw Error('账户或数据集已改变，请重新进入管理');}}
     const notify=change=>{for(const fn of listeners)fn(change);};
     const serial=fn=>{const expected=host.scope(),job=queue.then(async()=>{checkScope(expected);return locks?.request?locks.request('meow-owners:'+expected,fn):fn();});queue=job.catch(()=>{});return job;};
     async function readIndex(){checkScope();const raw=await storage.readJSON(OWNER_INDEX_FILE);return raw?{value:validateOwnerIndex(raw.value),hash:raw.hash}:{value:{schemaVersion:2,revision:0,owners:[]},hash:null};}
-    async function changeIndex(change){const base=await readIndex(),next=structuredClone(base.value);await change(next);next.revision++;await storage.publishJSON(OWNER_INDEX_FILE,next,base.hash);index=next;return next;}
+    async function changeIndex(change){const base=await readIndex(),next=structuredClone(base.value);await change(next);next.revision++;validateOwnerIndex(next);await storage.publishJSON(OWNER_INDEX_FILE,next,base.hash);index=next;return next;}
     async function records(){index=(await readIndex()).value;return index.owners;}
     async function targetList(type){checkScope();return host.list(type);}
     async function recordFor(target,{fresh=false}={}){
@@ -60,6 +60,7 @@ export function createCharacterBindingsManagement({storage,host,locks=globalThis
             const legacyChanged=!!(old?.hash&&record.sourceHash&&old.hash!==record.sourceHash);
             const entry={...saved,target:structuredClone(target),record,legacyChanged,scope:activeScope};cache.set(ownerLocatorKey(target),entry);return entry;
         }
+        if(record?.state==='pending'&&record.operationKind==='independent')return complete(target,record,null);
         const objects=await targetList(target.type),legacyKey=legacyOwnerKey(target.locator),legacy=await storage.load({type:target.type,stableKey:legacyKey});if(legacy.hash)assertLegacyLocatorUnique(target,objects);
         if(!record&&!legacy.hash&&!create)return {archive:emptyBindingArchive({type:target.type,stableKey:target.locator}),hash:null,target:structuredClone(target),record:null,scope:activeScope};
         record??={type:target.type,locator:target.locator,aliases:[],ownerId:randomId(),state:'pending',opId:randomId(),legacyKey:legacy.hash?legacyKey:null};
@@ -90,8 +91,18 @@ export function createCharacterBindingsManagement({storage,host,locks=globalThis
         async awaitConfirmed(targets){for(const target of targets){const operation=pendingSaves.get(host.scope()+ownerLocatorKey(target));if(operation)await operation;}},
         subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);},
         async open(target,{fresh=false,create=false}={}){
-            checkScope();const key=ownerLocatorKey(target),expected=host.scope();if(!fresh&&!create){const found=cache.get(key);if(found)return found;if(inflight.has(key))return inflight.get(key);}
-            const promise=serial(()=>openUncached(target,{create})).then(entry=>{checkScope(expected);return structuredClone({...entry,scope:expected});}).finally(()=>inflight.delete(key));inflight.set(key,promise);return promise;
+            checkScope();const key=ownerLocatorKey(target),expected=host.scope();
+            if(!fresh&&!create){
+                const found=cache.get(key);if(found)return found;
+                const shared=inflight.get(key);if(shared)return shared.then(structuredClone);
+            }
+            const promise=serial(()=>openUncached(target,{create})).then(entry=>{
+                checkScope(expected);
+                if(fresh)pendingSaves.delete(expected+key);
+                return structuredClone({...entry,scope:expected});
+            }).finally(()=>{if(inflight.get(key)===promise)inflight.delete(key);});
+            if(!fresh&&!create)inflight.set(key,promise);
+            return promise;
         },
         save(entry,archive){const operationKey=host.scope()+ownerLocatorKey(entry.target),job=serial(async()=>{
             const target=entry.target,expected=host.scope();if(entry.scope!==expected)throw Error('账户或数据集已改变，旧草稿不能写入新账户');let current=entry;
@@ -99,10 +110,10 @@ export function createCharacterBindingsManagement({storage,host,locks=globalThis
             if(!entry.record){const allocated=await recordFor(target,{fresh:true});if(allocated?.state==='ready')throw Object.assign(Error('此对象已建立档案，请刷新并比较后再保存草稿'),{saveState:'conflict',latest:(await storage.load({type:target.type,ownerId:allocated.ownerId})).archive});if(allocated){const existing=await storage.load({type:target.type,ownerId:allocated.ownerId});if(existing.archive.bindings.length)throw Error('迁移或创建已在另一窗口开始，请刷新后继续');}current=await openUncached(target,{create:true});archive={...structuredClone(archive),schemaVersion:2,owner:current.archive.owner,revision:current.archive.revision};}
             else {const record=await resolveRecord(target);if(!record||record.ownerId!==entry.archive.owner.ownerId)throw Error('保存目标归属已变化，请保留草稿并刷新');if(record.legacyKey&&record.sourceHash){const old=await storage.load({type:target.type,stableKey:record.legacyKey});if(old.hash&&old.hash!==record.sourceHash)throw Error('迁移后的旧 v1 资料已被旧版修改，绑定写入已停止，请从完整备份核对 v1 与 v2 资料');}}
             archive={...archive,nativeLocator:{type:target.type,locator:target.locator}};
-            let saved;try{saved=await storage.save(archive,current.hash);}catch(error){cache.delete(ownerLocatorKey(target));error.baseEntry=current;throw error;}
+            let saved;try{saved=await storage.save(archive,current.hash);}catch(error){cache.delete(ownerLocatorKey(target));if(error&&typeof error==='object')error.baseEntry=current;throw error;}
             checkScope(expected);const updatedRecord={...current.record,archiveRevision:saved.archive.revision};
             const result={...current,...saved,record:updatedRecord,scope:expected};cache.set(ownerLocatorKey(target),result);notify({target,kind:'saved'});return result;
-        });pendingSaves.set(operationKey,job);job.then(()=>{if(pendingSaves.get(operationKey)===job)pendingSaves.delete(operationKey);},error=>{if(!['unknown','unconfirmed'].includes(error.saveState)&&pendingSaves.get(operationKey)===job)pendingSaves.delete(operationKey);});return job;},
+        });pendingSaves.set(operationKey,job);job.then(()=>{if(pendingSaves.get(operationKey)===job)pendingSaves.delete(operationKey);},error=>{if(!['unknown','unconfirmed'].includes(error?.saveState)&&pendingSaves.get(operationKey)===job)pendingSaves.delete(operationKey);});return job;},
         invalidate(target){if(target)cache.delete(ownerLocatorKey(target));else cache.clear();},
         async independent(target){return serial(async()=>{
             const existing=await recordFor(target,{fresh:true});if(existing?.state==='pending'&&existing.operationKind==='independent')return complete(target,existing,null);
@@ -127,12 +138,12 @@ export function createCharacterBindingsManagement({storage,host,locks=globalThis
                 const actual=await host.readOwnerId(target);if(actual&&actual!==old.ownerId)throw Error('重命名目标所属身份不一致，请修复');if(actual!==old.ownerId)await host.writeOwnerId(target,old.ownerId);
                 await publishRecord({...old,locator:change.locator,aliases:[...new Set([...old.aliases,change.oldLocator])]});
             });}
-            else if(change.name.endsWith('_DELETED'))await serial(()=>changeIndex(next=>{for(const r of next.owners)if(r.type===change.type&&r.locator===change.locator)r.state='missing';next.deletedLocators=[...new Set([...(next.deletedLocators||[]),ownerLocatorKey(change)])];}));
+            else if(change.name?.endsWith('_DELETED'))await serial(()=>changeIndex(next=>{for(const r of next.owners)if(r.type===change.type&&r.locator===change.locator)r.state='missing';next.deletedLocators=[...new Set([...(next.deletedLocators||[]),ownerLocatorKey(change)])];}));
             notify(change);
         },
-        dispose(){unsubscribe();unsubscribeStorage?.();listeners.clear();cache.clear();},
+        dispose(){unsubscribe();unsubscribeStorage?.();listeners.clear();cache.clear();inflight.clear();pendingSaves.clear();},
     };
     const unsubscribeStorage=storage.subscribe?.(()=>{cache.clear();index=null;notify({external:true});});
-    const unsubscribe=host.subscribe(change=>api.handle(change).catch(()=>notify({...change,identityPending:true})));
+    const unsubscribe=host.subscribe(change=>api.handle(change).catch(error=>notify({...change,identityPending:true,error})));
     return api;
 }

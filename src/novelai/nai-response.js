@@ -14,7 +14,7 @@ export async function parseNAIImage(bytes,{unzipPNG,secrets=[]}={}){
     if(!bytes.length)throw Error('生图接口返回空响应，未获得图片');
     if(startsWith(bytes,pngSignature))return bytesBase64(bytes);
     if([[80,75,3,4],[80,75,5,6],[80,75,7,8]].some(signature=>startsWith(bytes,signature))){
-        try{return await unzipPNG(bytes);}catch{throw Error('生图接口返回的 ZIP 损坏或没有 PNG 图片');}
+        try{return await unzipPNG(bytes);}catch(cause){throw Error('生图接口返回的 ZIP 损坏或没有 PNG 图片',{cause});}
     }
     const text=new TextDecoder().decode(bytes).trim();
     if(/^[\[{]/.test(text)){

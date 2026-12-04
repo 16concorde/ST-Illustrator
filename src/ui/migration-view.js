@@ -14,9 +14,9 @@ export function createMigrationView({preview,confirm,refreshSettings}){
         const status=node('p','正在比对画师串和 Vibe…');status.setAttribute('role','status');element.append(status);
         try{const result=await preview(source);if(token!==epoch)return;data=result;
             details();
-        }catch{
+        }catch(error){
             if(token!==epoch)return;
-            status.textContent='读取失败，请重试';
+            status.textContent=error?.message?`读取失败：${error.message}`:'读取失败，请重试';
             button('重新比对',load);button('返回',sources);
         }
     }

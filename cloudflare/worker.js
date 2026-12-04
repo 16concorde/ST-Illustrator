@@ -17,7 +17,7 @@ export default {
                 const query=new URL(request.url).searchParams;operation=query.get('op');const data=query.get('data')||'';
                 if(data.length>8192)return wrap({error:'请求过大'},413);
                 if(!['join-queue','my-turn','complete','leave-queue','begin-generation','retry-generation','finish'].includes(operation))throw Error();
-                input=JSON.parse(data);new LeaseQueue().validate(input);
+                input=JSON.parse(data);LeaseQueue.validate(input);
                 if(Object.keys(input).some(key=>!['key_hash','user_id','task_id','release_proof','cancel_hash','cancel_proof','generation_timeout_ms','protocol','outcome','retry_after_ms','retry_protocol','attempt_no','attempt_id','rejection_status'].includes(key))||input.release_proof!==undefined&&!/^[a-f0-9]{64}$/.test(input.release_proof))throw Error();
             }catch{return wrap({error:'排队请求无效'},400);}
             if(maintenance&&operation==='join-queue')return wrap({error:'队列维护中，暂不接受入队',code:'queue-maintenance'},503);
@@ -34,7 +34,7 @@ export default {
         let input;
         try{
             const text=await request.text();if(text.length>8192)return reply({error:'请求过大'},413);
-            input=JSON.parse(text);new LeaseQueue().validate(input);
+            input=JSON.parse(text);LeaseQueue.validate(input);
         }catch{return reply({error:'排队请求无效'},400);}
         try{
             const id=env.MIAO_KEY_QUEUE.idFromName(input.key_hash.toLowerCase());

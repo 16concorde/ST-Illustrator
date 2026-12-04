@@ -1,4 +1,4 @@
-import {validFontAwesomeIcon,fontAwesomeElement} from './fontawesome-icons.js';
+import {validFontAwesomeIcon,fontAwesomeElement,defaultFontAwesomeIcon} from './fontawesome-icons.js';
 // One click stream for mouse, pen and touch. Do not also handle touchend/dblclick.
 export function bindImageGesture(image,{getClicks,onSingle,onReroll,now=Date.now,delay=380}){
     let count=0,last=0,point=null,down=null,blocked=false,timer;
@@ -23,11 +23,12 @@ export function bindImageGesture(image,{getClicks,onSingle,onReroll,now=Date.now
     return reset;
 }
 
-export function createFloatingEntry({settings,save,open,reroll=()=>{},documentImpl=document,windowImpl=window}){
+export function createFloatingEntry({settings,save,open,reroll=()=>{},uiTheme='splatoon3',documentImpl=document,windowImpl=window}){
     if(!settings.floatingEntry)return ()=>{};
     const button=documentImpl.createElement('button');button.id='ika-floating';button.type='button';
-    button.className='ika-floating-entry';button.setAttribute('aria-label',settings.floatingReroll?'鱿鱿绘：单击打开设置，双击生成最新楼层所有图片':'鱿鱿绘：单击打开设置');button.title=settings.floatingReroll?'单击设置 · 双击生成最新楼层所有图片 · 拖动调整位置':'单击设置 · 拖动调整位置';
+    button.className='ika-floating-entry';button.dataset.ikaUiTheme=uiTheme;button.setAttribute('aria-label',settings.floatingReroll?'鱿鱿绘：单击打开设置，双击生成最新楼层所有图片':'鱿鱿绘：单击打开设置');button.title=settings.floatingReroll?'单击设置 · 双击生成最新楼层所有图片 · 拖动调整位置':'单击设置 · 拖动调整位置';
     if(settings.floatingIconType==='fontawesome'&&validFontAwesomeIcon(settings.floatingIcon))button.replaceChildren(fontAwesomeElement(settings.floatingIcon,documentImpl));
+    else if(uiTheme==='tavern')button.replaceChildren(fontAwesomeElement(defaultFontAwesomeIcon,documentImpl));
     else {
         const image=documentImpl.createElement('img');
         image.src=new URL('../../assets/ui/icons/S3_Turf_War_icon.svg',import.meta.url).href;

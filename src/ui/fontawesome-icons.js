@@ -43,7 +43,7 @@ export async function loadHostIcons(fetchImpl=fetch){
 }
 
 // UI glyphs are host Font Awesome classes, never injected character substitutes.
-export const uiIcons=Object.freeze({close:'xmark',back:'chevron-left',expand:'chevron-right',collapse:'chevron-down',edit:'pencil',more:'ellipsis-vertical',prompt:'file-lines',download:'download',zoom:'magnifying-glass-plus',trash:'trash-can'});
+export const uiIcons=Object.freeze({close:'xmark',back:'chevron-left',expand:'chevron-right',collapse:'chevron-down',edit:'pencil',more:'ellipsis-vertical',reroll:'rotate-right',prompt:'file-lines',download:'download',zoom:'magnifying-glass-plus',trash:'trash-can'});
 export function uiIcon(name,doc=document){
     if(!Object.values(uiIcons).includes(name))throw Error('未知界面图标');
     const icon=doc.createElement('i');icon.className='fa-solid fa-'+name;icon.setAttribute('aria-hidden','true');return icon;

@@ -49,7 +49,6 @@ export async function readVibeFiles(files,{loadZip=loadVibeZip,preparePreview=pr
         }else{
             if(file.size>VIBE_FILE_LIMIT)throw Error('单个文件不能超过 18 MB');
             budget.bytes+=file.size;if(budget.bytes>VIBE_PACKAGE_LIMIT)throw Error('导入内容合计不能超过 64 MB');
-            if(intent==='image'&&!(['image/png','image/jpeg','image/webp'].includes(file.type)||/\.(png|jpe?g|webp)$/i.test(file.name)))throw Error('Vibe 编码请选择 PNG、JPEG 或 WebP 原图');
             if(supported.test(file.name))collect(await validateVibeFile(JSON.parse(await file.text())),basename(file.name),items);
             else if(['image/png','image/jpeg','image/webp'].includes(file.type)||/\.(png|jpe?g|webp)$/i.test(file.name)){
                 const bytes=new Uint8Array(await file.arrayBuffer());

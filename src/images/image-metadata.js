@@ -1,4 +1,5 @@
 import {decodeImage} from './image-export.js';
+import {findModelBySourceHash,modelDisplayName} from '../core/novelai-models.js';
 // PNG text chunks: https://www.w3.org/TR/png-3/#11textinfo
 const latin1=bytes=>Array.from(bytes,byte=>String.fromCharCode(byte)).join('');
 const utf8=bytes=>new TextDecoder().decode(bytes);
@@ -76,24 +77,14 @@ export async function readGenerationMetadata(blob){
     return result;
 }
 
-const models={
-    'nai-diffusion-5-full':['V5 Full',['657484A5','0ADF9AB7']],
-    'nai-diffusion-5-curated':['V5 Curated',['DB276663']],
-    'nai-diffusion-5-full-medium':['V5 Full Medium',['93F4BD30','70AB5786']],
-    'nai-diffusion-4-5-full':['V4.5 Full',['4BDE2A90','1229B44F','B9F340FD','F3D95188']],
-    'nai-diffusion-4-5-curated':['V4.5 Curated',['C02D4F98','5AB81C7C','B5A2A797']],
-    'nai-diffusion-4-full':['V4 Full',['37442FCA','4F49EC75','CA4B7203','79F47848','F6302A9D']],
-    'nai-diffusion-4-curated-preview':['V4 Curated',['7ABFFA2A','C1CCBA86','770A9E12']],
-    'nai-diffusion-3':['V3 Anime',['B0BDF6C1','C1E1DE52','7BCCAA2C','1120E6A9','8BA2AF87']],
-    'nai-diffusion-furry-3':['V3 Furry',['4BE8C60C','C8704949','37C2B166','F306816B','9CC2F394']],
-};
 const object=value=>value&&typeof value==='object'&&!Array.isArray(value)?value:{};
 export function generationInfo(metadata,savedRecord){
+    metadata=object(metadata);
     const text=Object.fromEntries((metadata.text||[]).map(entry=>[entry.keyword,entry.parameters??entry.text]));
     const embedded=object(text.Comment),saved=object(savedRecord?.request),parameters={...saved,...embedded};
     parameters.cfg_rescale??=0;
-    const source=typeof text.Source==='string'?text.Source:'',match=Object.entries(models).find(([,model])=>model[1].some(hash=>source.endsWith(' '+hash)));
-    const modelId=embedded.model||match?.[0]||saved.model||'',model=models[modelId]?.[0]||modelId||source||'未记录';
+    const source=typeof text.Source==='string'?text.Source:'',matched=findModelBySourceHash(source);
+    const modelId=embedded.model||matched?.id||saved.model||'',model=modelDisplayName(modelId)||modelId||source||'未记录';
     const prompt=embedded.v4_prompt?.caption?.base_caption??embedded.prompt??text.Description??saved.v4_prompt?.caption?.base_caption??saved.prompt??'',negative=embedded.v4_negative_prompt?.caption?.base_caption??embedded.uc??embedded.negative_prompt??saved.v4_negative_prompt?.caption?.base_caption??saved.negative_prompt??'';
     const positiveCharacters=parameters.v4_prompt?.caption?.char_captions??(parameters.naiCharacters||[]).map(char_caption=>({char_caption})),negativeCharacters=parameters.v4_negative_prompt?.caption?.char_captions??(parameters.naiCharacterNegatives||[]).map(char_caption=>({char_caption}));
     const characters=Array.from({length:Math.max(positiveCharacters.length,negativeCharacters.length)},(_,index)=>({positive:positiveCharacters[index]?.char_caption??'',negative:negativeCharacters[index]?.char_caption??'',centers:positiveCharacters[index]?.centers??negativeCharacters[index]?.centers}));

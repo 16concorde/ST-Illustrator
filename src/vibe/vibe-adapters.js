@@ -2,7 +2,8 @@ import {sha256} from '../platform/browser-crypto.js';
 import {readImageMetadata,generationInfo} from '../images/image-metadata.js';
 import {vibeModelKeys,validBase64} from './vibe.js';
 // Official public image client, schema v1 (checked 2026-11-07); IDs hash source strings.
-export async function validateVibeFile(data){
+export async function validateVibeFile(data,depth=0){
+    if(depth>1)throw Error('不支持嵌套的 Vibe Bundle 结构');
     if(data?.identifier!==undefined){
         if(!['novelai-vibe-transfer','novelai-vibe-transfer-bundle'].includes(data.identifier)||data.version!==1)throw Error('不支持的 Vibe 文件结构或版本');
         if(data.identifier==='novelai-vibe-transfer-bundle'){
@@ -13,13 +14,13 @@ export async function validateVibeFile(data){
             if(typeof original!=='string'||await sha256(original)!==data.id)throw Error('官方 Vibe 内容与指纹不一致');
         }
     }
-    if(Array.isArray(data?.vibes))for(const vibe of data.vibes)await validateVibeFile(vibe);
+    if(Array.isArray(data?.vibes))for(const vibe of data.vibes)await validateVibeFile(vibe,depth+1);
     return data;
 }
 export async function pngVibeData(blob,{mode='auto',readMetadata=readImageMetadata}={}){
     if(!['auto','image','encodings'].includes(mode))throw Error('PNG 导入方式无效');if(mode==='image')return null;
     const metadata=await readMetadata(blob),pack=metadata.text?.find(item=>item.keyword==='naidata');
-    if(pack){if(!validBase64(pack.text))throw Error('PNG 内嵌 Vibe 数据无效');let data;try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(pack.text),c=>c.charCodeAt(0))));}catch{throw Error('PNG 内嵌 Vibe JSON 无效');}if(!data.identifier)throw Error('不支持的 PNG 内嵌 Vibe 结构');return validateVibeFile(data);}
+    if(pack){if(!validBase64(pack.text))throw Error('PNG 内嵌 Vibe 数据无效');let data;try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(pack.text),c=>c.charCodeAt(0))));}catch{throw Error('PNG 内嵌 Vibe JSON 无效');}if(!data||typeof data!=='object'||!data.identifier)throw Error('不支持的 PNG 内嵌 Vibe 结构');return validateVibeFile(data);}
     const comment=metadata.text?.find(item=>item.keyword==='Comment')?.parameters,encodings=comment?.reference_image_multiple;
     if(Array.isArray(encodings)&&encodings.length){
         if(encodings.length>128)throw Error('PNG 内嵌 Vibe 超过 128 项');

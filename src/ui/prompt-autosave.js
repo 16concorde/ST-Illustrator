@@ -22,5 +22,5 @@ export function createPromptAutosave({run,onError=()=>{},delay=350,maxWait=1200}
         }while(true);
     };
     const schedule=()=>{if(disposed)return;dirty=true;failure=null;if(composing)return;clearTimeout(timer);timer=setTimeout(()=>{void flush().catch(onError);},delay);maxTimer??=setTimeout(()=>{void flush().catch(onError);},maxWait);};
-    return {schedule,flush,hasPending:()=>dirty||composing||active>0,hasFailure:()=>!!failure,recover(){failure=null;},retry(){failure=null;dirty=true;return flush();},compositionStart(){composing=true;clear();},compositionEnd(){composing=false;schedule();},dispose(){disposed=true;clear();}};
+    return {schedule,flush,hasPending:()=>dirty||composing||active>0,hasFailure:()=>!!failure,recover(){failure=null;tail=tail.catch(()=>{});},retry(){if(disposed)return Promise.resolve();failure=null;dirty=true;return flush();},compositionStart(){composing=true;clear();},compositionEnd(){composing=false;schedule();},dispose(){disposed=true;clear();}};
 }

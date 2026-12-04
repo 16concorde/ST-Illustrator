@@ -39,10 +39,10 @@ export function createPromptInjection({context,settings,bindings,onError,onRecov
             owned=slot(host);published=true;onRecovered('inject');return result;
         }catch(error){try{release();}catch{}error.stage??='inject';fault={config:settings.promptConfig};onError(error);throw error;}},
         async ready(){const token=++epoch;try{if(isReady()&&settings.enabled&&settings.promptConfig?.mode==='builtin'&&settings.promptConfig?.tagMode==='binding'&&settings.promptConfig.enabledById?.tags!==false)await bindings?.prepare();if(token!==epoch)return false;onRecovered('binding-prepare');return true;}catch(error){if(token===epoch){api.clear();error.stage??='binding-prepare';onError(error);}throw error;}},
-        async begin(type='normal'){fault=null;onRetry();if(flush)await flush(type);if(!isReady()&&settings.promptConfig?.mode==='builtin')throw Error('内置提示词尚未确认或发布失败，请先处理配置');if(await api.ready())return api.beginPrepared(type);throw Error('聊天或绑定上下文已变化，请重新发送');},
+        async begin(type='normal'){if(!settings.enabled)return api.clear();fault=null;onRetry();if(flush)await flush(type);if(!isReady()&&settings.promptConfig?.mode==='builtin')throw Error('内置提示词尚未确认或发布失败，请先处理配置');if(await api.ready())return api.beginPrepared(type);throw Error('聊天或绑定上下文已变化，请重新发送');},
         async reload(){api.clear();if(await api.ready())return api.update();},
         beginPrepared(type='normal'){frame={type,replacedTail:type==='regenerate'?context().chat?.at(-1):null,text:capture(type),capture:structuredClone(captureProtocol(type)),imageLayoutAI:imageLayout()};cache=null;return api.update();},
-        input(){if(bindings?.state?.()==='error')return '';if(bindings?.state&&settings.promptConfig?.tagMode==='binding'&&bindings.state()!=='ready')return api.reload();if(frame)frame={...frame,type:'normal',text:capture('normal'),capture:frame.capture};return api.update();},
+        input(){if(!settings.enabled)return api.clear();if(bindings?.state?.()==='error')return '';if(bindings?.state&&settings.promptConfig?.tagMode==='binding'&&bindings.state()!=='ready')return api.reload();if(frame)frame={...frame,type:'normal',text:capture('normal'),capture:frame.capture};return api.update();},
         deleted(){if(frame?.type==='regenerate'&&!context().chat?.includes(frame.replacedTail))frame={...frame,type:'normal',text:capture('normal'),capture:frame.capture};return api.update();},
         changed(){if(!frame)return api.update();},
         reset(){frame=null;cache=null;return api.update();},

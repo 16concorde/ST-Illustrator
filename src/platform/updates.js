@@ -1,4 +1,4 @@
-export function createExtensionUpdater({moduleURL,getGlobal=()=>false,getHeaders,fetchImpl=fetch,now=Date.now}){
+export function createExtensionUpdater({moduleURL,getGlobal=()=>false,getHeaders,fetchImpl=fetch,now=Date.now,onChecked}){
     const path=new URL(moduleURL).pathname.split('/third-party/')[1];
     const name=path?decodeURIComponent(path.split('/')[0]):'';
     if(!name||/[\\/]/.test(name)||name==='.'||name==='..')throw Error('无法识别当前插件安装目录');
@@ -12,7 +12,7 @@ export function createExtensionUpdater({moduleURL,getGlobal=()=>false,getHeaders
         check(force=false){
             if(pending)return pending;
             if(!force&&cached&&now()-checkedAt<600000)return Promise.resolve(cached);
-            pending=request('version').then(data=>{cached={...data,needsReload:installed};checkedAt=now();return cached;}).finally(()=>{pending=null;});return pending;
+            pending=request('version').then(data=>{cached={...data,needsReload:installed};checkedAt=now();onChecked?.(cached);return cached;}).finally(()=>{pending=null;});return pending;
         },
         async install(){const result=await request('update');installed=true;cached=null;return result;}
     };

@@ -3,9 +3,12 @@ import {renderTask,renderPromptSlot} from './prompt-runtime-renderer.js';
 import {treeById, treeRoots, validatePromptTree} from './tree-defaults.js';
 import {effectiveEnabled, treeText, validateTreeSettings} from './tree-settings.js';
 
+// The built-in prompt tree is statically frozen; validate it once on module load.
+validatePromptTree();
+
 export function composeTreePrompt(config, activation = {}) {
     if(activation.capture)config={...config,capture:activation.capture};
-    validatePromptTree(); validateTreeSettings(config);
+    validateTreeSettings(config);
     if (config.mode !== 'builtin') return '';
     const parts = [];
     function visit(id) {

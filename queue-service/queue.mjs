@@ -1,22 +1,28 @@
 import {PREPARE_LEASE_MS,SEND_WINDOW_MS,UNKNOWN_RESULT_GRACE_MS,MAX_UNKNOWN_RESULT_GRACE_MS,UNCLAIMED_PICKUP_MS,RATE_LIMIT_BACKOFF_MS,MAX_RATE_LIMIT_COOLDOWN_MS,RATE_LIMIT_HISTORY_MS,RETRY_WAIT_MS,RETRY_PICKUP_MS,MAX_RETRY_ATTEMPTS,MAX_RETRY_AFTER_MS} from './lease-policy.mjs';
 import {randomUUID,timingSafeEqual,createHash} from 'node:crypto';
 import {Buffer} from 'node:buffer';
-const equal=(a,b)=>{const x=Buffer.from(a||''),y=Buffer.from(b||'');return x.length>0&&x.length===y.length&&timingSafeEqual(x,y);};
+const equal=(a,b)=>{
+    if(typeof a!=='string'||typeof b!=='string'||!a||!b)return false;
+    const x=Buffer.from(a),y=Buffer.from(b);
+    return x.length>0&&x.length===y.length&&timingSafeEqual(x,y);
+};
 export class LeaseQueue {
     constructor({now=Date.now,leaseMs=240000,waitingMs=90000,maxHoldMs=600000,maxJobs=1000,renewalMs=0,pickupMs=UNCLAIMED_PICKUP_MS,prepareMs=PREPARE_LEASE_MS,sendWindowMs=SEND_WINDOW_MS,uncertainMs=UNKNOWN_RESULT_GRACE_MS}={}){Object.assign(this,{now,leaseMs,waitingMs,maxHoldMs,maxJobs,renewalMs,pickupMs,prepareMs,sendWindowMs,uncertainMs});this.lanes=new Map();}
-    validate(input){
-        if(!input||'key' in input||!/^([a-f0-9]{64})$/i.test(input.key_hash||'')||!/^[-a-zA-Z0-9_]{8,100}$/.test(input.user_id||'')||!/^[-a-zA-Z0-9_]{8,100}$/.test(input.task_id||''))throw new Error('无效排队信息');
+    static validate(input){
+        if(!input||typeof input!=='object'||Array.isArray(input)||'key' in input||typeof input.key_hash!=='string'||!/^([a-f0-9]{64})$/i.test(input.key_hash)||typeof input.user_id!=='string'||!/^[-a-zA-Z0-9_]{8,100}$/.test(input.user_id)||typeof input.task_id!=='string'||!/^[-a-zA-Z0-9_]{8,100}$/.test(input.task_id))throw new Error('无效排队信息');
         const fields=['key_hash','user_id','task_id','greeting','lock_token','release_proof','cancel_hash','cancel_proof','generation_timeout_ms','protocol','outcome','retry_after_ms','retry_protocol','attempt_no','attempt_id','rejection_status'];
         if(Object.keys(input).some(field=>!fields.includes(field)))throw new Error('无效排队字段');
+        for(const field of ['greeting','lock_token','release_proof','outcome'])if(input[field]!==undefined&&typeof input[field]!=='string')throw new Error('无效排队字段');
         if(input.generation_timeout_ms!==undefined&&(!Number.isInteger(input.generation_timeout_ms)||input.generation_timeout_ms<5000||input.generation_timeout_ms>180000))throw new Error('无效生图超时');
         if(input.protocol!==undefined&&input.protocol!==2)throw new Error('无效队列协议');
         if(input.retry_protocol!==undefined&&(input.retry_protocol!==1||input.protocol!==2))throw new Error('无效重试协议');
         if(input.attempt_no!==undefined&&(!Number.isInteger(input.attempt_no)||input.attempt_no<0||input.attempt_no>MAX_RETRY_ATTEMPTS))throw new Error('无效尝试次数');
-        if(input.attempt_id!==undefined&&!/^[-a-zA-Z0-9_]{8,100}$/.test(input.attempt_id))throw new Error('无效尝试凭据');
+        if(input.attempt_id!==undefined&&(typeof input.attempt_id!=='string'||!/^[-a-zA-Z0-9_]{8,100}$/.test(input.attempt_id)))throw new Error('无效尝试凭据');
         if(input.rejection_status!==undefined&&![409,423,429].includes(input.rejection_status))throw new Error('无效拒绝状态');
         if(input.retry_after_ms!==undefined&&(!Number.isInteger(input.retry_after_ms)||input.retry_after_ms<0))throw new Error('无效冷却时间');
-        for(const field of ['cancel_hash','cancel_proof'])if(input[field]!==undefined&&!/^[a-f0-9]{64}$/.test(input[field]))throw new Error('无效撤销凭据');
+        for(const field of ['cancel_hash','cancel_proof'])if(input[field]!==undefined&&(typeof input[field]!=='string'||!/^[a-f0-9]{64}$/.test(input[field])))throw new Error('无效撤销凭据');
     }
+    validate(input){LeaseQueue.validate(input);}
     cleanup(){
         const now=this.now();
         for(const [hash,lane] of this.lanes){

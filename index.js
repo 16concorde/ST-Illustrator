@@ -2,6 +2,7 @@ import {uiNode as el} from './src/ui/dom.js';
 import {compareMigration,commitMigration} from './src/profiles/profile-migration.js';
 import {readMigrationSource} from './src/profiles/migration-sources.js';
 import {roleFolderRequest,chooseRoleFolder,isRoleFolder} from './src/images/role-folders.js';
+import {createOverviewSummary} from './src/ui/overview-summary.js';
 import {galleryInventory} from './src/images/gallery-inventory.js';
 import {imageMessageId,snapshotField,captureField,snapshotFields,captureFields} from './src/chat/message-fields.js';
 import {accountUiTheme,setThemeSize} from './src/ui/theme-names.js';
@@ -11,7 +12,7 @@ import {bindSettingsShell} from './src/ui/settings-shell.js';
 import * as bindingHostScript from '../../../../script.js';
 import {createCharacterBindingHost} from './src/platform/character-binding-host.js';
 import {createCharacterBindingsManagement} from './src/profiles/character-bindings-management.js';
-import {createBindingChatSettings} from './src/chat/character-binding-chat-settings.js';
+import {createBindingChatSettings,readBindingChatObjects} from './src/chat/character-binding-chat-settings.js';
 import * as hostPersonas from '../../../personas.js';
 import {createCharacterBindingStorage} from './src/platform/character-bindings-storage.js';
 import {createCharacterBindingsSession,snapshotSlot} from './src/profiles/character-bindings-session.js';
@@ -26,6 +27,7 @@ import {selectGenerationProfile,reconcileProfileSelection} from './src/profiles/
 import {parseGenerationBody,generationCandidates} from './src/profiles/easter-egg-selection.js';
 import {prepareGeneration,sendPrepared} from './src/generation/generation-lifecycle.js';
 import {captureGenerationTag,resolveGenerationTag} from './src/generation/generation-target.js';
+import {createPendingWritebackStore,currentChatKey,isValidChatId,matchPendingTarget} from './src/generation/pending-writeback.js';
 import {generationTimeoutSeconds} from './src/generation/generation-timeout.js';
 import {fingerprintKey,runWithQueue,validateQueueURL} from './src/queue/cloud-queue.js';
 import {randomId} from './src/platform/browser-crypto.js';
@@ -47,15 +49,17 @@ import {createFolderStorage} from './src/images/image-storage-folder.js';
 import {createBrowserStorage} from './src/images/image-storage-browser.js';
 import {createImagePresentation} from './src/images/image-presentation.js';
 import {showImageBatchExport} from './src/ui/image-batch-export.js';
-import {readGenerationMetadata,generationInfo} from './src/images/image-metadata.js';
+import {createConfirmController} from './src/ui/confirm-dialog.js';
+import {createImageViewer} from './src/ui/image-viewer.js';
+import {createPromptViewer} from './src/ui/prompt-viewer.js';
+import {readHostExtensionSettings,createPendingSettingsView} from './src/platform/host-settings.js';
 import {promptFileData,promptBundleData,promptFilename,PROMPT_FILE_LIMIT,PROMPT_BUNDLE_LIMIT} from './src/prompts/prompt-files.js';
 import {editedTag} from './src/prompts/tag-edit.js';
-import {exportPreview,previewPNG} from './src/prompts/prompt-preview-transfer.js';
 import { getContext, extension_settings } from '../../../extensions.js';
 import * as extensionAPI from '../../../extensions.js';
 import { saveBase64AsFile } from '../../../utils.js';
 import * as hostUtils from '../../../utils.js';
-import {bindImageGesture,createFloatingEntry,bindImageZoom} from './src/ui/interactions.js';
+import {bindImageGesture,createFloatingEntry} from './src/ui/interactions.js';
 import {createSettingsSaveCoordinator,verifyPersistedSettings,SaveCancelledError,jsonEqual} from './src/platform/settings-save.js';
 import {waitForHostSettingsReady} from './src/platform/settings-ready.js';
 import {createPromptTranslator} from './src/prompts/translation.js';
@@ -65,7 +69,7 @@ import { getCurrentUserHandle } from '../../../user.js';
 import * as popupAPI from '../../../popup.js';
 import { callGenericPopup, POPUP_TYPE } from '../../../popup.js';
 import { getScriptsByType, saveScriptsByType, SCRIPT_TYPES } from '../../regex/engine.js';
-import { createSettingsPanel } from './src/ui/ui.js';
+import { createSettingsPanel, readPanelManifest } from './src/ui/ui.js';
 import {createDirectClient} from './src/novelai/direct-client.js';
 import {createKeyVault,createAccountKeyVault} from './src/novelai/direct-key.js';
 import {migrateConnection,connectionSnapshot,assertConnection,usesDirectGeneration,saveCustomConnection} from './src/novelai/nai-connection.js';
@@ -75,10 +79,10 @@ import {selectVibes,profileVibeEnabled} from './src/vibe/vibe.js';
 import {readVibeFiles,createVibePackage} from './src/vibe/vibe-files.js';
 import {createExtensionUpdater} from './src/platform/updates.js';
 import {archiveContext,validateArchivePath,imageArchiveLocation,rememberImage} from './src/images/image-archives.js';
-import {createProfilePreviews,ensureProfileIds,sampleSignature,resolveSamplePrompt} from './src/profiles/profile-previews.js';
+import {createProfilePreviews,ensureProfileIds,resolveSamplePrompt} from './src/profiles/profile-previews.js';
 
 import {readSwipeImage,writeSwipeImage,moveSwipeImage,swipeImageRecords,removeSwipeImages} from './src/chat/swipe-history.js';
-import { defaults, parseBodyBlocks, maskReasoning, renderedBlockRange, buildRequest, latestImageMessage, canAutoGenerate, normalizeProfile, delimiterPattern } from './src/core/core.js';
+import { defaults, parseBodyBlocks, maskReasoning, renderedBlockRange, stripMarkdownFormatting, buildRequest, latestImageMessage, canAutoGenerate, normalizeProfile, delimiterPattern } from './src/core/core.js';
 
 const bootController=new AbortController();
 const bootKey=Symbol.for('meow.settings.bootstrap');
@@ -99,14 +103,14 @@ const accountScope=getCurrentUserHandle();
 const base=new URL('.',import.meta.url);
 const ctx=()=>getContext();
 const requestQueue=createQueueTransport({getHeaders:()=>ctx().getRequestHeaders(),allowRelay:()=>!isTT()});
-const updater=createExtensionUpdater({moduleURL:import.meta.url,getHeaders:()=>ctx().getRequestHeaders(),getGlobal:name=>extensionAPI.extensionTypes?.[name]==='global'});
 const fetchHostSettings=()=>hostFetch('/api/settings/get',{method:'POST',headers:ctx().getRequestHeaders(),body:'{}',cache:'no-store'});
 if(!Object.hasOwn(extension_settings,ID)){
-    const response=await fetchHostSettings();
-    if(!response.ok)throw Error('无法核实当前账户的设置，请重新加载');
-    const remote=JSON.parse((await response.json()).settings)?.extension_settings;
-    if(!remote||typeof remote!=='object'||Array.isArray(remote))throw Error('宿主设置格式异常，已停止初始化');
-    if(bootController.signal.aborted||getCurrentUserHandle()!==accountScope)throw new SaveCancelledError();
+    const remote=await readHostExtensionSettings({
+        fetchSettings:fetchHostSettings,
+        isCurrent:()=>!bootController.signal.aborted&&getCurrentUserHandle()===accountScope,
+        readError:'无法核实当前账户的设置，请重新加载',
+        formatError:'宿主设置格式异常，已停止初始化',
+    });
     if(Object.hasOwn(remote,ID))extension_settings[ID]??=remote[ID];
 }
 const newInstallation=!Object.hasOwn(extension_settings,ID);
@@ -144,11 +148,27 @@ settings.pattern = delimiterPattern(settings.startTag,settings.endTag);
 const running=new Set();
 const attempted=new Set();
 const cardBindings=new WeakMap();
-let bindingCapture=null;
+const pendingWritebacks=createPendingWritebackStore({account:accountScope});
+let pendingWritebackTail=Promise.resolve();
+const gen={
+    streamActive:false,
+    protocolLocked:false,
+    chat:null,
+    bindingCapture:null,
+    autoSession:null,
+    autoScheduled:false,
+    renderTimer:null,
+    streamTimer:null,
+    clearTimers(){clearTimeout(this.renderTimer);this.renderTimer=null;clearTimeout(this.streamTimer);this.streamTimer=null;},
+    clearStreamTimer(){clearTimeout(this.streamTimer);this.streamTimer=null;},
+    endStream(){this.clearStreamTimer();const same=this.chat===currentChat();this.streamActive=false;this.chat=null;return same;},
+    resetChat(){this.clearStreamTimer();this.streamActive=false;this.protocolLocked=false;this.chat=null;this.autoSession=null;this.bindingCapture=null;},
+    isStreamingCurrent(){return this.streamActive&&this.chat===currentChat();},
+};
 let chatObserver,chatRootObserver,observedChat,imageSaves=0;
-let queue=Promise.resolve(), streamActive=false,protocolLocked=false, timer, autoScheduled=false, generationChat=null, settingsHost=null,imageToolsEpoch=0;
-let settingsPopup=null,pendingSettingsConfirm=null,autoSession=null,floatingDispose=()=>{},lastGestureReroll=0;
-const bindingHost=createCharacterBindingHost({context:ctx,persona:()=>hostPersonas.user_avatar,account:getCurrentUserHandle,writeExtensionField:extensionAPI.writeExtensionField,busy:()=>!!generationChat||imageSaves>0||bindingHostScript.isChatSaving===true||bindingHostScript.isGenerating?.()===true});
+let queue=Promise.resolve(),settingsHost=null,imageToolsEpoch=0,writingSecret=0;
+let settingsPopup=null,floatingDispose=()=>{},lastGestureReroll=0;
+const bindingHost=createCharacterBindingHost({context:ctx,persona:()=>hostPersonas.user_avatar,account:getCurrentUserHandle,writeExtensionField:extensionAPI.writeExtensionField,busy:()=>!!gen.chat||imageSaves>0||bindingHostScript.isChatSaving===true||bindingHostScript.isGenerating?.()===true});
 const characterBindingStorage=createCharacterBindingStorage({getHeaders:()=>ctx().getRequestHeaders(),scope:bindingHost.scope});
 const bindingManagement=createCharacterBindingsManagement({storage:characterBindingStorage,host:bindingHost});
 const bindingChatSettings=createBindingChatSettings({host:bindingHost,management:bindingManagement});
@@ -163,16 +183,15 @@ async function flushPromptDrafts(type){
     await settingsHost?.flush?.();await promptSaveTail;
     if(promptConfigReady&&!jsonEqual(promptConfigForComparison(await readRemotePromptConfig()),promptConfigForComparison(settings.promptConfig))){promptExternalStale=true;settingsHost?.dispatchEvent(new Event('ika-prompt-external'));}
     if(promptExternalStale)throw Error('提示词已在其他页面更改，请在提示词页读取最新配置');
-    if(autoSession){autoSession.capture=generationProtocol(type);autoSession.eggEnabled=settings.eggProfileEnabled&&(settings.promptConfig?.mode!=='builtin'||effectiveEnabled(settings.promptConfig,'egg'));autoSession.marker=autoSession.eggEnabled ? settings.promptConfig?.params?.eggMarker : '';}
-    protocolLocked=true;
+    if(gen.autoSession){gen.autoSession.capture=generationProtocol(type);gen.autoSession.eggEnabled=settings.eggProfileEnabled&&(settings.promptConfig?.mode!=='builtin'||effectiveEnabled(settings.promptConfig,'egg'));gen.autoSession.marker=gen.autoSession.eggEnabled ? settings.promptConfig?.params?.eggMarker : '';}
+    gen.protocolLocked=true;
 }
 const promptInjection=createPromptInjection({context:ctx,settings,isReady:()=>promptConfigReady,imageLayout:()=>aiLayoutEnabled(settings),bindings:characterBindings,flush:flushPromptDrafts,captureProtocol:generationProtocol,onRetry:()=>errorPopup.recover({source:'prompt-injection'}),onRecovered:stage=>errorPopup.recover({source:'prompt-injection',stage}),onError:error=>errorPopup(error,{category:'提示词',source:'prompt-injection'})});
 let promptStarted=false,promptRevision=0,pendingPrompt=null,pendingPanel=null,settingsWriteTail=Promise.resolve(),promptSaveTail=Promise.resolve(),promptExternalStale=false;
-// This stable host view reads non-prompt fields from the live object, never a migration snapshot.
-const pendingView=new Proxy(settings,{
-    get:(target,key)=>pendingPanel&&Object.hasOwn(pendingPanel,key)?pendingPanel[key]:pendingPrompt&&['startTag','endTag','pattern'].includes(key)?({startTag:pendingPrompt.capture.start,endTag:pendingPrompt.capture.end,pattern:delimiterPattern(pendingPrompt.capture.start,pendingPrompt.capture.end)})[key]:key==='promptConfig'&&pendingPrompt?pendingPrompt:Reflect.get(target,key),
-    ownKeys:target=>pendingPrompt||pendingPanel?[...new Set([...Reflect.ownKeys(target),...Object.keys(pendingPanel||{}),'promptConfig'])]:Reflect.ownKeys(target),
-    getOwnPropertyDescriptor:(target,key)=>pendingPanel&&Object.hasOwn(pendingPanel,key)?{enumerable:true,configurable:true,value:pendingPanel[key]}:key==='promptConfig'&&pendingPrompt?{enumerable:true,configurable:true,value:pendingPrompt}:Reflect.getOwnPropertyDescriptor(target,key),
+const pendingView=createPendingSettingsView(settings,{
+    getPendingPanel:()=>pendingPanel,
+    getPendingPrompt:()=>pendingPrompt,
+    delimiterPattern,
 });
 const ownsSettings=()=>!bootController.signal.aborted&&getCurrentUserHandle()===accountScope&&[settings,pendingView].includes(extension_settings[ID]);
 const syncSettingsView=()=>{if(!ownsSettings())throw new SaveCancelledError();extension_settings[ID]=pendingPrompt||pendingPanel?pendingView:settings;};
@@ -200,10 +219,26 @@ const persistProfilePreview=({profileId})=>{
     },verifyPersisted:verifyFields(select,expected)});
 };
 
-const folderStorage=createFolderStorage({fetchImage:hostFetch,saveImage:saveBase64AsFile,warn:m=>notices.warning(m),list:listFolderImages,
+const folderStorage=createFolderStorage({fetchImage:hostFetch,saveImage:saveBase64AsFile,
+    async saveThumbnail(image,ch_name,filename,format){
+        const res=await hostFetch('/api/images/upload',{method:'POST',headers:ctx().getRequestHeaders(),body:JSON.stringify({image,ch_name,filename,format})});
+        if(!res.ok){
+            const unsupported=res.status===400&&(await res.json().catch(()=>null))?.error==='Invalid image format';
+            throw Object.assign(Error('缩略图上传失败 HTTP '+res.status),{status:unsupported?415:res.status});
+        }
+        const saved=await res.json();
+        if(typeof saved.path!=='string')throw Error('宿主未返回缩略图路径');
+        const stem='/user/images/'+ch_name+'/'+filename,path=localImagePath(saved.path);
+        if(path!==stem+'.'+format){
+            const converted=format==='webp'&&[stem+'.jpg',stem+'.png'].includes(path);
+            throw Object.assign(Error('宿主返回的缩略图路径与上传格式不一致'),{status:converted?415:undefined});
+        }
+    },warn:m=>notices.warning(m),list:listFolderImages,
     post:(endpoint,body)=>hostFetch('/api/'+endpoint,{method:'POST',headers:ctx().getRequestHeaders(),body:JSON.stringify(body)})});
 const browserStorage=createBrowserStorage(accountScope);
-const imageStorage=createImageStorage({folder:folderStorage,browser:browserStorage,userId:accountScope,activeUser:getCurrentUserHandle,warn:m=>notices.warning(m)});
+const imageScope=bindingHost.scope();
+const imageStorage=createImageStorage({folder:folderStorage,browser:browserStorage,userId:accountScope,activeUser:getCurrentUserHandle,scopeCurrent:()=>ownsSettings()&&bindingHost.scope()===imageScope,
+    warn:m=>notices.warning(m)});
 const imagePresentation=createImagePresentation(imageStorage);
 const bindImage=imagePresentation.bind;
 function storageSnapshot(){
@@ -227,6 +262,7 @@ async function prepareRoleStorage(storage){
 }
 async function saveGeneratedImage(data,storage,name,record){
     const url=await inStage('image-save',()=>imageStorage.save(data,storage,name,record));
+    invalidateGallery();
     if(rememberImage(settings.imageArchive,url,storage.archive,location.href))save();
     return url;
 }
@@ -253,6 +289,78 @@ function connectionVault(slot,scope,hashField){
 }
 const directVault=connectionVault(hostSecrets.SECRET_KEYS.NOVEL,directUser,'keyHash');
 const customVault=connectionVault(customSecretSlot,JSON.stringify([directUser,'custom-novelai']),'customKeyHash');
+async function directKeyStatus(){
+    const hash=connectionSnapshot(settings).keyHash;
+    const custom=settings.naiConnection==='custom';
+    const slot=custom?customSecretSlot:hostSecrets.SECRET_KEYS.NOVEL;
+    const state=hostSecrets.secret_state?.[slot];
+    const serverSaved=state===true||Boolean(state?.length);
+    const key=hash||serverSaved?await (custom?customVault:directVault).get():'';
+    return {ready:Boolean(hash&&key&&await fingerprintKey(key)===hash),serverSaved,keyLength:[...key].length};
+}
+const summaryScope=bindingHost.scope(),summaryLifetime=new AbortController();
+bootController.signal.addEventListener('abort',()=>summaryLifetime.abort(),{once:true});
+function summaryCurrent(){
+    if(!ownsSettings() || bindingHost.scope()!==summaryScope)summaryLifetime.abort();
+    return !summaryLifetime.signal.aborted;
+}
+const summaryPrefix=bindingHost.canPersistDrafts()?'ika-overview:v1:'+JSON.stringify([summaryScope,installPath])+':':null;
+const summary=(id,minutes,valid,load)=>createOverviewSummary({
+    key:summaryPrefix && summaryPrefix+id,current:summaryCurrent,
+    ttl:minutes*60000,valid,load,lifetime:summaryLifetime.signal,
+});
+let fullGallery=null,galleryCache=null,galleryEpoch=0,versionSummary=null,manifestRequest;
+const extensionName=decodeURIComponent(installPath.split('/').filter(Boolean).pop());
+const loadedManifest=extensionAPI.getExtensionManifest?.(extensionName);
+function getManifest(){
+    if(loadedManifest)return Promise.resolve(loadedManifest);
+    manifestRequest??=readPanelManifest().catch(error=>{manifestRequest=null;throw error;});
+    return manifestRequest;
+}
+const versionText=result=>result.isUpToDate?'已是最新':'NEW!';
+const updater=createExtensionUpdater({moduleURL:import.meta.url,getHeaders:()=>ctx().getRequestHeaders(),onChecked:data=>versionSummary?.capture()(versionText(data)),getGlobal:name=>extensionAPI.extensionTypes?.[name]==='global'});
+function prepareVersionSummary(manifest){
+    if(manifest?.version && !versionSummary){
+        const identity=JSON.stringify([manifest.version,manifest.homePage||'',extensionAPI.extensionTypes?.['third-party/'+extensionName]||'local']);
+        versionSummary=summary('preferences:'+identity,10,text=>['已是最新','NEW!'].includes(text),async()=>versionText(await updater.check()));
+    }
+    return versionSummary;
+}
+if(loadedManifest)prepareVersionSummary(loadedManifest);
+else void getManifest().then(prepareVersionSummary).catch(()=>{});
+const overviewSummaries={
+    generation:summary('generation',5,text=>['已连接','未连接','已关闭'].includes(text),async()=>{
+        if(!settings.enabled)return '已关闭';
+        const status=await directKeyStatus();
+        return status.ready||status.serverSaved?'已连接':'未连接';
+    }),
+    bindings:summary('bindings',10,text=>typeof text==='string' && /^\d+\/\d+$/.test(text),async signal=>{
+        const {bound,total}=await bindingManagement.cardBindingCounts(signal);
+        return bound+'/'+total;
+    }),
+    images:summary('images',15,text=>typeof text==='string' && /^\d+$/.test(text),async()=>{
+        const {items,complete}=await readFullGallery();
+        if(complete)return String(items.length);
+    }),
+    preferences:{watch(listener,signal){
+        if(versionSummary)return versionSummary.watch(listener,signal);
+        void getManifest().then(manifest=>{
+            if(!manifest.version)throw Error('版本未知');
+            prepareVersionSummary(manifest);
+            versionSummary.watch(listener,signal);
+        }).catch(()=>{
+            if(!signal.aborted && summaryCurrent())void updater.check().then(result=>{
+                if(!signal.aborted && summaryCurrent())listener(versionText(result));
+            }).catch(()=>{});
+        });
+    }},
+};
+function invalidateGallery(){
+    galleryEpoch++;
+    fullGallery=null;
+    galleryCache=null;
+    overviewSummaries.images.invalidate();
+}
 const activeVault=()=>settings.naiConnection==='custom'?customVault:directVault;
 const direct=createDirectClient({settings,save,persist:()=>persistSettings({key:'vibes',select:s=>s.vibeLibrary}),onDiagnostic:entry=>console.error('[ika NovelAI]',JSON.stringify(entry)),getHeaders:()=>ctx().getRequestHeaders(),getKey:async(expectedKeyHash,connection)=>{
     if(getCurrentUserHandle()!==directUser)throw Error('酒馆用户已切换，请刷新页面后重试');
@@ -284,66 +392,21 @@ async function showPopup(content,type,input='',options={}){
 
 const errorPopup=createErrorNotifier(notices);
 const guard=fn=>(...args)=>Promise.resolve().then(()=>fn(...args)).catch(errorPopup);
-async function confirmSettings(question,title='确认删除',{parent,confirmLabel='删除'}={}){
-    if(pendingSettingsConfirm)return false;
-    if(!isTT()){
-        const content=el('div'),owner=parent?.closest('[data-ika-ui-theme]');
-        if(owner)content.dataset.ikaUiTheme=owner.dataset.ikaUiTheme;
-        content.append(el('h3',title));
-        if(typeof question==='string')content.append(el('p',question));else content.append(question);
-        const pending=showPopup(content,POPUP_TYPE.CONFIRM,'',{okButton:confirmLabel,cancelButton:'取消'});
-        pendingSettingsConfirm=()=>{};
-        try{return (await pending)===1;}finally{pendingSettingsConfirm=null;}
-    }
-    const settingsDialog=parent||settingsHost?.closest('dialog'),standalone=!settingsDialog;
-    const dialog=settingsDialog||el('div',undefined,'ika-confirm-dialog');
-    const body=standalone?el('div',undefined,'popup-body'):dialog.querySelector('.popup-body')||dialog;
-    const content=standalone?el('div',undefined,'popup-content'):dialog.querySelector('.popup-content');
-    const scrollPositions=[...content.querySelectorAll('[data-scroll-key]')].map(element=>[element,element.scrollTop,element.scrollLeft]);
-    const restoreScroll=()=>{for(const [element,top,left] of scrollPositions)if(element.isConnected){element.scrollTop=top;element.scrollLeft=left;}};
-    if(standalone){
-        dialog.dataset.ikaUiTheme=accountUiTheme(settings);
-        body.append(content);dialog.append(body);document.body.append(dialog);
-    }
-    const viewport=window.visualViewport;
-    const fitConfirm=()=>{if(!standalone)return;for(const [name,value] of Object.entries({left:viewport?.offsetLeft||0,top:viewport?.offsetTop||0,width:viewport?.width||innerWidth,height:viewport?.height||innerHeight}))setThemeSize(dialog,'confirm-'+name,value+'px');};
-    fitConfirm();if(standalone){viewport?.addEventListener('resize',fitConfirm);viewport?.addEventListener('scroll',fitConfirm);window.addEventListener('resize',fitConfirm);}
-    const layer=el('div',undefined,'ika-confirmation-layer'),card=el('section',undefined,'popup ika-confirmation-card');
-    card.setAttribute('role','alertdialog');card.setAttribute('aria-modal','true');
-    const heading=el('h3',title);heading.id='ika-confirmation-title';card.setAttribute('aria-labelledby',heading.id);card.append(heading);
-    const message=el('div',undefined,'ika-confirmation-message');message.id='ika-confirmation-message';
-    if(typeof question==='string')message.textContent=question;else message.append(question);
-    card.setAttribute('aria-describedby',message.id);card.append(message);
-    const actions=el('div',undefined,'ika-confirmation-actions'),cancel=el('button','取消','ika-button'),confirm=el('button',confirmLabel,'ika-button ika-danger');
-    cancel.type=confirm.type='button';cancel.dataset.action='cancel';confirm.dataset.action='confirm';actions.append(cancel,confirm);card.append(actions);layer.append(card);
-    const previousFocus=document.activeElement,wasInert=content.inert;content.inert=true;dialog.dataset.miaoConfirming=dialog.dataset.ikaConfirming='true';body.append(layer);
-    return new Promise((resolve,reject)=>{
-        let done=false;
-        const finish=(result,error)=>{
-            if(done)return;done=true;pendingSettingsConfirm=null;
-            dialog.removeEventListener('keydown',onKey,true);dialog.removeEventListener('cancel',onCancel,true);dialog.removeEventListener('close',onClose);
-            layer.remove();content.inert=wasInert;delete dialog.dataset.ikaConfirming;delete dialog.dataset.miaoConfirming;
-            if(standalone)dialog.remove();
-            viewport?.removeEventListener('resize',fitConfirm);viewport?.removeEventListener('scroll',fitConfirm);window.removeEventListener('resize',fitConfirm);
-            const focus=previousFocus?.isConnected&&!previousFocus.disabled?previousFocus:settingsHost?.querySelector('.ika-drawer-close');focus?.focus({preventScroll:true});restoreScroll();if(error)reject(error);else resolve(result);
-        };
-        const onKey=event=>{
-            if(['Escape','Tab','Enter',' '].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();}
-            if(event.key==='Escape')finish(false);
-            else if(event.key==='Tab')(document.activeElement===cancel?confirm:cancel).focus();
-            else if(event.key==='Enter'||event.key===' ')finish(document.activeElement===confirm);
-        };
-        const onCancel=event=>{event.preventDefault();event.stopImmediatePropagation();finish(false);},onClose=()=>finish(false);
-        pendingSettingsConfirm=finish;bindButtonPress(cancel,()=>finish(false));bindButtonPress(confirm,()=>finish(true));
-        dialog.addEventListener('keydown',onKey,true);dialog.addEventListener('cancel',onCancel,true);dialog.addEventListener('close',onClose);cancel.focus({preventScroll:true});restoreScroll();
-    });
-}
+const confirmController=createConfirmController({
+    isTT,
+    showPopup,
+    confirmPopupType:POPUP_TYPE.CONFIRM,
+    getSettingsHost:()=>settingsHost,
+    getUiTheme:()=>accountUiTheme(settings),
+});
+const confirmSettings=confirmController.confirm;
 const generationError=error=>errorPopup(error,{category:errorTitle(error,'生图失败'),source:'generation'});
 function reasoningFormat(){const r=ctx().powerUserSettings?.reasoning||{};return {prefix:ctx().substituteParams?.(r.prefix||'')??r.prefix,suffix:ctx().substituteParams?.(r.suffix||'')??r.suffix};}
 function messageProtocol(message,swipe=message.swipe_id??0){
     const stored=message.extra?.[captureField(message.extra,swipe)]?.[swipe];if(stored)return stored;
     const current={start:settings.startTag,end:settings.endTag},text=(message.swipe_id??0)===swipe?message.mes:message.swipes?.[swipe];
-    const fresh=bindingCapture&&bindingCapture.chat===currentChat()&&(!bindingCapture.existing.has(message)||message===latestImageMessage(ctx().chat)&&bindingCapture.tail&&message.mes!==bindingCapture.tail.text);
+    const capture=gen.bindingCapture;
+    const fresh=capture&&capture.chat===currentChat()&&(!capture.existing.has(message)||message===latestImageMessage(ctx().chat)&&capture.tail&&message.mes!==capture.tail.text);
     if(fresh||parseBodyBlocks(text,settings.pattern,reasoningFormat()).length)return current;
     // Bounded compatibility for unversioned history, never for a new generation frame.
     return {start:'image###',end:'###'};
@@ -368,9 +431,20 @@ function liveMessage(message,id=imageMessageId(message)){
     const matches=chat.filter(candidate=>imageMessageId(candidate)===id);
     return matches.length===1?matches[0]:null;
 }
+function activeChatKey() { return typeof currentChatKey==='function'?currentChatKey(ctx()):currentChat(); }
 function taskTarget(task,inactive=false){
-    if(task.cancelled||currentChat()!==task.chat)return null;
-    const message=liveMessage(task.message,task.messageId);
+    const sameChat=currentChat()===task.chat&&(!task.chatKey||typeof currentChatKey!=='function'||activeChatKey()===task.chatKey);
+    if(task.cancelled||!sameChat)return null;
+    let message=liveMessage(task.message,task.messageId);
+    if(!message&&task.leftChat&&typeof matchPendingTarget==='function'){
+        const matched=matchPendingTarget(ctx().chat,task,{messagePattern,reasoningFormat});
+        if(matched){
+            message=matched.message;
+            if(!imageMessageId(message)&&task.messageId)message.ika_image_id=task.messageId;
+            task.message=message;
+            task.leftChat=false;
+        }
+    }
     if(!message){task.cancelled=true;return null;}
     const active=(message.swipe_id??0)===task.swipe;if(!active&&!inactive)return null;
     const text=active?message.mes:message.swipes?.[task.swipe];
@@ -393,24 +467,30 @@ function taskFor(message,block){
     }
 }
 function generate(message,block,{automatic=false,egg,source}={}) {
+    if(!settings.enabled){
+        if(!automatic)notices.info('鱿鱿绘已关闭，请在设置中开启后再生成','鱿鱿绘');
+        return;
+    }
     if(!automatic)errorPopup.recover({source:'generation'});
-    const chat=currentChat(),swipe=source?.swipe??message.swipe_id??0;
+    const chat=currentChat(),chatKey=activeChatKey(),swipe=source?.swipe??message.swipe_id??0;
     const live=liveMessage(message);
     if(!live||(source&&source.chat!==chat)||(live.swipe_id??0)!==swipe){generationError(Error('聊天或分支已切换，请重新生成'));return;}
     const text=source?.text??message.mes,pattern=source?.pattern??messagePattern(message,swipe),format=source?.format??reasoningFormat();
     const tag=captureGenerationTag(text,parseBodyBlocks(text,pattern,format),block,format);
     if(!tag){generationError(Error('原 tag 已删除或修改，请重新生成'));return;}
     if(!imageMessageId(live))live.ika_image_id=randomId();
-    const task={message:live,messageId:imageMessageId(live),chat,swipe,tag,storage:storageSnapshot(),status:'准备中'};
+    const task={message:live,messageId:imageMessageId(live),messageIndex:ctx().chat.indexOf(live),sendDate:live.send_date??null,isUser:Boolean(live.is_user),name:typeof live.name==='string'?live.name:'',chat,chatKey,swipe,tag,storage:storageSnapshot(),status:'准备中',leftChat:false};
     const target=taskTarget(task);
     if(!target){generationError(Error('原 tag 已删除或修改，请重新生成'));return;}
     const existing=taskFor(target.message,target.block);if(existing)return existing.promise;
-    task.previousRecord=state(target.message,identity(target.message,target.block));
+    task.hadPreviousRecord=Boolean(state(target.message,`${task.swipe}:${blockSlot(target.block)}`));
     running.add(task);
     task.promise=Promise.resolve().then(async()=>{
         if(egg===undefined&&settings.eggProfileEnabled&&(settings.promptConfig?.mode!=='builtin'||effectiveEnabled(settings.promptConfig,'egg'))){
             const current=taskTarget(task);
-            egg=!!current&&task.checked.block===task.checked.last;
+            const marker=settings.promptConfig?.params?.eggMarker||'';
+            const parsed=current&&marker?parseGenerationBody(task.checked.text,task.checked.pattern,reasoningFormat(),marker):null;
+            egg=Boolean(current&&parsed?.marked&&parsed.marked.start===current.block.start&&parsed.marked.raw===current.block.raw);
         }
         await settingsHost?.flush?.();await promptSaveTail;
         return startGeneration(task,{automatic,egg:egg===true});
@@ -423,7 +503,7 @@ function tagEditor(message,block){
         const live=liveMessage(message);
         if(chat!==currentChat()||!live||(live.swipe_id??0)!==swipe)throw Error('聊天或分支已切换，请重新打开提示词');
         if(taskFor(live,block))throw Error('这个 tag 正在生图，请完成后再编辑');
-        if(streamActive&&generationChat===chat&&live===latestImageMessage(ctx().chat))throw Error('请等待本次回复输出完成后再编辑');
+        if(gen.streamActive&&gen.chat===chat&&live===latestImageMessage(ctx().chat))throw Error('请等待本次回复输出完成后再编辑');
         const next=editedTag(live.mes,block,prompt,messagePattern(live),{...reasoningFormat(),model:settings.profiles[settings.active].model});
         if(bindingReferences(next.block.prompt).length){
             await characterBindings.accept(live,next.block,{reassociate:true,sourceBlock:block});
@@ -468,22 +548,43 @@ async function startGeneration(task,{automatic=false,egg=false}={}) {
     refreshTaskCard(task);
     if(waiting)notices.info('已加入生图队列','鱿鱿绘');
     return enqueue(async()=>{
-        let target=taskTarget(task);if((automatic&&!settings.enabled)||!target)return;
-        if(automatic && !canAutoGenerate(ctx().chat,target.message,settings.mode,streamActive))return;
+        const sameTaskChat=()=>currentChat()===task.chat&&(!task.chatKey||typeof currentChatKey!=='function'||activeChatKey()===task.chatKey);
+        const canBackgroundContinue=()=>!task.cancelled&&(typeof ownsSettings!=='function'||ownsSettings())&&(typeof isValidChatId==='function'?isValidChatId(task.chat):Boolean(task.chat))&&!sameTaskChat();
+        let target=taskTarget(task);
+        if(!settings.enabled)return;
+        if(!target&&!canBackgroundContinue())return;
+        if(automatic&&target&&!canAutoGenerate(ctx().chat,target.message,settings.mode,gen.streamActive))return;
 
         await prepareRoleStorage(storage);
         task.status='正在生图'; refreshTaskCard(task);
-        const data=await requestImage(request,task,()=>{const target=taskTarget(task);return !!target&&(!automatic||canAutoGenerate(ctx().chat,target.message,settings.mode,streamActive));});
+        const data=await requestImage(request,task,()=>{
+            if(!settings.enabled)return false;
+            if(canBackgroundContinue())return true;
+            const target=taskTarget(task);
+            return !!target&&(!automatic||canAutoGenerate(ctx().chat,target.message,settings.mode,gen.streamActive));
+        });
         const url=await saveGeneratedImage(data,storage,`ika-${Date.now()}-${randomId()}`,{request,profile,profileName,profileId,tagPrompt:block.prompt});
         // Switching swipes does not invalidate an image already being generated.
-        target=taskTarget(task,true);if(!target) { notices.info('图片已保存，但原消息已删除或修改：'+url); return; }
-        writeSwipeImage(target.message,task.swipe,blockSlot(target.block),appendImageVersion(task.previousRecord,{url,created:Date.now(),archive:storage.archive}));
+        target=taskTarget(task,true);
+        if(!target){
+            if(!sameTaskChat()&&typeof pendingWritebacks==='object'&&pendingWritebacks){
+                const staged=pendingWritebacks.add({chat:task.chatKey||task.chat,messageId:task.messageId,messageIndex:task.messageIndex,sendDate:task.sendDate,isUser:task.isUser,name:task.name,swipe:task.swipe,tag:task.tag,url,created:Date.now(),archive:storage.archive});
+                if(staged)notices.success('后台生图完成，回到原聊天时将自动显示','鱿鱿绘');
+                else notices.info('图片已保存至图库，但未能登记自动回写：'+url);
+            }else{
+                notices.info('图片已保存，但原消息已删除或修改：'+url);
+            }
+            return;
+        }
+        const slot=blockSlot(target.block);
+        const liveRecord=state(target.message,`${task.swipe}:${slot}`);
+        writeSwipeImage(target.message,task.swipe,slot,appendImageVersion(liveRecord,{url,created:Date.now(),archive:storage.archive}));
         // Show the result before waiting for ST's chat-save request.
         running.delete(task);renderAll();
-        if(task.previousRecord&&task.toolsEpoch===imageToolsEpoch&&(target.message.swipe_id??0)===task.swipe){
+        if(task.hadPreviousRecord&&task.toolsEpoch===imageToolsEpoch&&(target.message.swipe_id??0)===task.swipe){
             const root=document.querySelector(`#chat .mes[mesid="${ctx().chat.indexOf(target.message)}"] .mes_text`);
             const card=[...(root?.querySelectorAll('.ika-image-card')||[])].find(n=>n.dataset.ikaKey===identity(target.message,target.block));
-            if(card)card.querySelector('.ika-image-tools').hidden=false;
+            const tools=card?.querySelector('.ika-image-tools');if(tools)tools.hidden=false;
         }
         imageSaves++;try{await inStage('chat-save',()=>ctx().saveChat());}finally{imageSaves--;}
         notices.success('生图完成','鱿鱿绘');
@@ -547,6 +648,9 @@ function applyImageControlsAppearance(card){
     const overlay=settings.imageControlsLayout==='overlay';
     card.classList.toggle('view-mode-overlay',overlay);
     card.classList.toggle('view-mode-flat',!overlay);
+    const always=settings.imageControlsDisplay==='always';
+    if(card.classList.contains('ika-controls-on-demand')===always)card.classList.remove('ika-controls-revealed');
+    card.classList.toggle('ika-controls-on-demand',!always);
     card.dataset.ikaUiTheme=accountUiTheme(settings);
 }
 function makeCard(message,block,view=cardView(message,block),{lazy=true}={}) {
@@ -574,14 +678,19 @@ function makeCard(message,block,view=cardView(message,block),{lazy=true}={}) {
         setRatio(current.request?.width,current.request?.height);
         image.addEventListener('load',()=>setRatio(image.naturalWidth,image.naturalHeight));
         if(image.complete)setRatio(image.naturalWidth,image.naturalHeight);
-        image.setAttribute('aria-label',`单击图片显示或隐藏选项，${settings.rerollClicks===3?'三':'双'}击重新生成`);
+        image.setAttribute('aria-label',`剧情插图，${settings.rerollClicks===3?'三':'双'}击重新生成`);
+        const activateImage=()=>{
+            if(card.classList.contains('ika-controls-on-demand')&&!matchMedia('(hover: hover)').matches){
+                card.classList.toggle('ika-controls-revealed');
+            }else guard(()=>openChatImage(message,block,current.url))();
+        };
         const cancelGesture=bindImageGesture(image,{getClicks:()=>settings.rerollClicks===3?3:2,
-            onSingle:()=>{if(image.isConnected&&image.dataset.toolsEpoch===String(imageToolsEpoch))actions.hidden=!actions.hidden;},
+            onSingle:()=>{if(image.isConnected&&image.dataset.toolsEpoch===String(imageToolsEpoch))activateImage();},
             onReroll:()=>{const now=Date.now();if(taskFor(message,block)||now-lastGestureReroll<900)return;lastGestureReroll=now;guard(()=>generate(message,block,{source}))();}});
         image.addEventListener('pointerdown',()=>{image.dataset.toolsEpoch=String(imageToolsEpoch);});
         image.addEventListener('click',()=>{image.dataset.toolsEpoch??=String(imageToolsEpoch);});
         card._cancelGesture=cancelGesture;
-        image.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();actions.hidden=!actions.hidden;}});
+        image.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();activateImage();}});
         card.append(image);
         const menu=el('div',undefined,'ika-image-menu');actions.append(menu);
         const operations=el('div',undefined,'ika-image-operations');operations.setAttribute('role','group');operations.setAttribute('aria-label','图片操作');
@@ -589,7 +698,7 @@ function makeCard(message,block,view=cardView(message,block),{lazy=true}={}) {
         const toggle=button('图片操作',()=>setMenuOpen(toggle.getAttribute('aria-expanded')!=='true'),menu,uiIcons.more);
         toggle.classList.add('ika-image-menu-toggle');setMenuOpen(false);
         menu.append(operations);
-        menu.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse'&&card.classList.contains('view-mode-overlay'))setMenuOpen(true);});
+        menu.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse'&&!card.classList.contains('ika-controls-on-demand')&&card.classList.contains('view-mode-overlay'))setMenuOpen(true);});
         menu.addEventListener('pointerleave',event=>{if(event.pointerType==='mouse'&&!operations.contains(document.activeElement))setMenuOpen(false);});
         menu.addEventListener('focusout',event=>{if(!menu.contains(event.relatedTarget))setMenuOpen(false);});
         menu.addEventListener('keydown',event=>{
@@ -606,13 +715,14 @@ function makeCard(message,block,view=cardView(message,block),{lazy=true}={}) {
                 if(!currentBlock)return;
                 const currentKey=identity(currentMessage,currentBlock),live=state(currentMessage,currentKey);if(!live||!selectImageVersion(live,offset))return;
                 writeSwipeImage(currentMessage,currentMessage.swipe_id??0,blockSlot(currentBlock),live);
-                const replacement=makeCard(currentMessage,currentBlock,undefined,{lazy:false});replacement.querySelector('.ika-image-tools').hidden=false;
+                const replacement=makeCard(currentMessage,currentBlock,undefined,{lazy:false});const tools=replacement.querySelector('.ika-image-tools');if(tools)tools.hidden=false;
                 replaceImageCard(card,replacement,currentMessage,currentBlock);await ctx().saveChat();
             };
             button('上一张',()=>switchTo(-1),navigation,uiIcons.back);
             const count=el('span',`${available.findIndex(item=>item.index===selected)+1} / ${available.length}`,'ika-version-count');count.setAttribute('aria-live','polite');navigation.append(count);
             button('下一张',()=>switchTo(1),navigation,uiIcons.expand);
         }
+        button('重新生成',()=>generate(message,block,{source}),operations,uiIcons.reroll);
         button('查看提示词',async()=>{const record=(await imageStorage.getMetadata(current.url))?.record??current;return showPrompt(record.tagPrompt??block.prompt,record.request?.vibes,record.profileName,false,true,tagEditor(message,block));},operations,uiIcons.prompt);
         button('下载图片',()=>downloadImage(current.url),operations,uiIcons.download);
         button('放大查看',()=>openChatImage(message,block,current.url),operations,uiIcons.zoom);
@@ -644,13 +754,7 @@ function collectVisibleText(root) {
     return {nodes,text};
 }
 function sourceText(value) {
-    return String(value)
-        .replace(/!\[([^\]]*)\]\([^)]*\)/g,'$1')
-        .replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')
-        .replace(/<!--[\s\S]*?-->/g,'')
-        .replace(/<\/?[A-Za-z][^>]*>/g,'')
-        .replace(/`{1,3}|\*{2}|_{2}|~~/g,'')
-        .replace(/\s/g,'').toLowerCase();
+    return stripMarkdownFormatting(value).replace(/\s/g,'').toLowerCase();
 }
 function insertionOffset(text,message,block) {
     const visible=[],offsets=[];
@@ -716,7 +820,7 @@ function replaceLiteral(root,literal,node,message,block) {
     return true;
 }
 function captureBindingTags(){
-    const capture=bindingCapture;if(!capture||capture.chat!==currentChat())return;
+    const capture=gen.bindingCapture;if(!capture||capture.chat!==currentChat())return;
     for(const message of [latestImageMessage(ctx().chat)].filter(Boolean))for(const block of blocks(message)){
         if(!bindingReferences(block.prompt).length)continue;
         const slot=snapshotSlot(message.swipe_id??0,block),tail=capture.tail,existing=capture.existing.get(message)||(tail?.text&&message.mes.startsWith(tail.text)&&message.name===tail.name&&(message.swipe_id??0)===tail.swipe?tail.slots:undefined);
@@ -730,7 +834,7 @@ function replaceImageCard(old,card,message,block){
     old.querySelector('.ika-image-stage')?.remove();
     const previous=old.querySelector('img'),image=card.querySelector('img');
     const commit=()=>{
-        if(previous&&image)card.querySelector('.ika-image-tools').hidden=old.querySelector('.ika-image-tools')?.hidden??true;
+        if(previous&&image)card.classList.toggle('ika-controls-revealed',old.classList.contains('ika-controls-revealed'));
         updateCardProgress(card,taskFor(message,block));
         old._cancelGesture?.();
         old.replaceWith(card);
@@ -766,7 +870,7 @@ function renderAll() {
         }
         // Streaming markdown is continually rebuilt by ST. Generate in the
         // background and insert cards only after its final message render.
-        if(streamActive&&generationChat===currentChat()&&message===latestImageMessage(ctx().chat))return;
+        if(gen.isStreamingCurrent()&&message===latestImageMessage(ctx().chat))return;
         const found=blocks(message),existing=[...root.querySelectorAll('.ika-image-card')],used=new Set();
         for(const block of found) {
             const view=cardView(message,block),key=identity(message,block),prompt=promptIdentity(imageBlockIdentity(block));
@@ -798,7 +902,7 @@ function renderAll() {
             if(keepDisplayed)replaceImageCard(old,card,message,block);
             else {old._cancelGesture?.();old.replaceWith(card);}
         }
-        for(const old of existing)if(!used.has(old))old.remove();
+        for(const old of existing)if(!used.has(old)){old._cancelGesture?.();old.remove();}
     });
     }finally{observeChat();}
 }
@@ -825,21 +929,42 @@ function observeChat(){
 }
 
 async function readPanelSettings(){
-    const response=await fetchHostSettings();
-    if(!response.ok)throw Error('设置读取失败，草稿保留');
-    const data=await response.json(),remote=JSON.parse(data.settings)?.extension_settings;
-    if(!remote||typeof remote!=='object')throw Error('无法核实账户设置');
-    if(!ownsSettings())throw new SaveCancelledError();
+    const remote=await readHostExtensionSettings({
+        fetchSettings:fetchHostSettings,
+        isCurrent:ownsSettings,
+        readError:'设置读取失败，草稿保留',
+        formatError:'无法核实账户设置',
+    });
     return remote[ID]||{};
 }
+const LIVE_PROMPT_KEYS=new Set(['promptConfig','startTag','endTag','pattern']);
 async function persistPanelPatch(patch,base,remote){
         if(!ownsSettings())throw new SaveCancelledError();
         remote??=await readPanelSettings();
         const keys=[...new Set(patch.map(item=>item.path[0]))],pick=value=>Object.fromEntries(keys.map(key=>[key,structuredClone(value[key])]));
         const before=pick(base),remoteFields=Object.fromEntries(keys.map(key=>[key,structuredClone(remote[key]===undefined?base[key]:remote[key])])),desired=pick(applyConfigPatch(base,patch));let candidate;
         try{candidate=mergePromptChanges(before,remoteFields,desired,panelSettingsPatch);}catch(error){error.message='设置存在并发冲突，当前草稿保留，请重新加载最新设置后处理';error.latest=remoteFields;throw error;}
-        const mergePreviews=()=>{for(const p of candidate.profiles||[]){const live=settings.profiles.find(item=>item.id===p.id);if(live?.preview)p.preview=structuredClone(live.preview);}};
-        try{await saveCoordinator.submit({key:'panel-auto',prepare:()=>{mergePreviews();syncSettingsView();pendingPanel=candidate;extension_settings[ID]=pendingView;},verifyPersisted:verifyFields(pick,candidate),onConfirmed:()=>{mergePreviews();for(const key of keys)settings[key]=structuredClone(candidate[key]);pendingPanel=null;syncSettingsView();if(keys.some(key=>key!=='uiTheme'&&key!=='uiThemeMigrationVersion'))refreshPrompt();}});}
+        // Preserve untouched keys saved by other windows so ST's whole-object saveSettings() cannot revert them.
+        const fullCandidate={};
+        for(const [key,value] of Object.entries(remote))if(!keys.includes(key)&&value!==undefined)fullCandidate[key]=structuredClone(value);
+        for(const key of keys)if(candidate[key]!==undefined)fullCandidate[key]=structuredClone(candidate[key]);
+        const mergePreviews=()=>{
+            for(const p of fullCandidate.profiles||[]){
+                const live=settings.profiles.find(item=>item.id===p.id);
+                if(live?.preview&&(keys.includes('profiles')||!p.preview||(live.preview.created||0)>(p.preview.created||0)))p.preview=structuredClone(live.preview);
+            }
+        };
+        try{await saveCoordinator.submit({key:'panel-auto',prepare:()=>{mergePreviews();syncSettingsView();pendingPanel=fullCandidate;extension_settings[ID]=pendingView;},verifyPersisted:verifyFields(pick,candidate),onConfirmed:()=>{
+            mergePreviews();
+            for(const [key,value] of Object.entries(fullCandidate)){
+                if(!keys.includes(key)&&LIVE_PROMPT_KEYS.has(key))continue;
+                settings[key]=structuredClone(value);
+            }
+            for(const key of keys)if(candidate[key]===undefined)delete settings[key];
+            pendingPanel=null;syncSettingsView();
+            if(keys.includes('connectionRevision')||keys.includes('naiConnection'))overviewSummaries.generation.invalidate();
+            if(keys.some(key=>key!=='uiTheme'&&key!=='uiThemeMigrationVersion'))refreshPrompt();
+        }});}
         catch(error){if(error.status!=='unconfirmed'){pendingPanel=null;syncSettingsView();}throw error;}
  }
 function enqueueSettingsWrite(run){
@@ -881,41 +1006,55 @@ async function persistPromptConfig(next,{inject=true}={}){
     let revision,publication=Promise.resolve();
     // Reject external edits instead of overwriting another tab's prompt configuration.
     const baseline=settings.promptConfig;
+    let remoteBase=null;
     if(promptStarted&&baseline){
-        const response=await fetchHostSettings();
-        if(!response.ok)throw Error('无法读取最新提示词配置，草稿保留，请重试');
-        const data=await response.json(),remote=JSON.parse(data.settings)?.extension_settings?.[ID]?.promptConfig;
+        const remoteAll=(await readHostExtensionSettings({
+            fetchSettings:fetchHostSettings,
+            isCurrent:ownsSettings,
+            readError:'无法读取最新提示词配置，草稿保留，请重试',
+            formatError:'无法确认最新提示词配置，草稿保留，请重新加载',
+        }))[ID];
+        const remote=remoteAll?.promptConfig;
         if(!remote)throw Error('无法确认最新提示词配置，草稿保留，请重新加载');
         next=mergePromptChanges(promptConfigForComparison(baseline),promptConfigForComparison(remote),promptConfigForComparison(next));if(Object.hasOwn(remote,'migrationArchive'))next.migrationArchive=remote.migrationArchive;
+        remoteBase=Object.fromEntries(Object.entries(remoteAll).filter(([k,v])=>!LIVE_PROMPT_KEYS.has(k)&&v!==undefined).map(([k,v])=>[k,structuredClone(v)]));
     }
+    const hadPendingPanel=Boolean(pendingPanel);
     try{await savePromptCandidate(next,{
         isCurrent:()=>ownsSettings()&&revision===promptRevision,
         persist:(candidate,{confirm})=>{revision=++promptRevision;return saveCoordinator.submit({key:'prompt',
-            prepare:()=>{syncSettingsView();pendingPrompt=candidate;extension_settings[ID]=pendingView;},
+            prepare:()=>{syncSettingsView();pendingPrompt=candidate;if(remoteBase&&!hadPendingPanel)pendingPanel=remoteBase;extension_settings[ID]=pendingView;},
             verifyPersisted:verifyFields(s=>({promptConfig:promptConfigForComparison(s.promptConfig),startTag:s.startTag,endTag:s.endTag,pattern:s.pattern}),{promptConfig:promptConfigForComparison(candidate),startTag:candidate.capture.start,endTag:candidate.capture.end,pattern:delimiterPattern(candidate.capture.start,candidate.capture.end)}),
             isCurrent:()=>revision===promptRevision,
             onConfirmed:confirm,
         });},
         commit:candidate=>{
-            settings.promptConfig=structuredClone(candidate);settings.startTag=candidate.capture.start;settings.endTag=candidate.capture.end;settings.pattern=delimiterPattern(settings.startTag,settings.endTag);promptConfigReady=true;pendingPrompt=null;extension_settings[ID]=settings;
+            if(remoteBase&&!hadPendingPanel){for(const [k,v] of Object.entries(remoteBase))settings[k]=structuredClone(v);pendingPanel=null;}
+            settings.promptConfig=structuredClone(candidate);settings.startTag=candidate.capture.start;settings.endTag=candidate.capture.end;settings.pattern=delimiterPattern(settings.startTag,settings.endTag);promptConfigReady=true;pendingPrompt=null;if(ownsSettings())syncSettingsView();
             if(promptStarted||inject)publication=promptInjection.reload();
             // Attach immediately: late persistence confirmation must not create an unhandled rejection.
             publication.catch(()=>{promptConfigReady=false;promptInjection.clear();});
         },
-    });}catch(error){if(revision===promptRevision&&error.status!=='unconfirmed'){pendingPrompt=null;extension_settings[ID]=settings;}throw error;}
+    });}catch(error){if(revision===promptRevision&&error.status!=='unconfirmed'){pendingPrompt=null;if(remoteBase&&!hadPendingPanel)pendingPanel=null;if(ownsSettings())syncSettingsView();}throw error;}
     try{await publication;promptExternalStale=false;}catch(error){promptConfigReady=false;promptInjection.clear();throw promptConfigError('publish',Error('已保存，注入更新失败，请重试：'+error.message));}
 }
 async function readRemotePromptConfig(){
-    const response=await fetchHostSettings();if(!response.ok)throw Error('无法读取最新提示词配置');
-    const data=await response.json(),remote=JSON.parse(data.settings)?.extension_settings?.[ID]?.promptConfig;if(!remote)throw Error('最新提示词配置缺失');return remote;
+    const remote=(await readHostExtensionSettings({
+        fetchSettings:fetchHostSettings,
+        isCurrent:ownsSettings,
+        readError:'无法读取最新提示词配置',
+        formatError:'最新提示词配置缺失',
+    }))[ID]?.promptConfig;
+    if(!remote)throw Error('最新提示词配置缺失');
+    return remote;
 }
 async function reloadPromptConfig(){
-    if(generationChat)throw Error('请等待当前生成结束后读取最新配置');await promptSaveTail.catch(()=>{});const remote=await readRemotePromptConfig();
+    if(gen.chat)throw Error('请等待当前生成结束后读取最新配置');await promptSaveTail.catch(()=>{});const remote=await readRemotePromptConfig();
     if(remote.treeRevision!==5)throw Error('其他页面配置需要升级，请重新加载宿主后处理');
     const candidate=migrateTreeSettings(remote);settings.promptConfig=structuredClone(candidate);settings.startTag=candidate.capture.start;settings.endTag=candidate.capture.end;settings.pattern=delimiterPattern(settings.startTag,settings.endTag);promptConfigReady=true;try{await promptInjection.reload();}catch(error){promptConfigReady=false;throw error;}promptExternalStale=false;promptSaveTail=Promise.resolve();
 }
 async function detectPromptChanges(){
-    if(!promptStarted||!promptConfigReady||pendingPrompt||generationChat||!ownsSettings()||document.hidden)return;
+    if(!promptStarted||!promptConfigReady||pendingPrompt||gen.chat||!ownsSettings()||document.hidden)return;
     try{const remote=await readRemotePromptConfig();if(!pendingPrompt&&!jsonEqual(promptConfigForComparison(remote),promptConfigForComparison(settings.promptConfig))){promptExternalStale=true;settingsHost?.dispatchEvent(new Event('ika-prompt-external'));}}catch{/* Read failures never authorize overwriting server settings. */}
 }
 window.addEventListener('focus',detectPromptChanges,{signal:bootController.signal});document.addEventListener('visibilitychange',detectPromptChanges,{signal:bootController.signal});
@@ -953,10 +1092,11 @@ function applyTheme() {
     document.querySelectorAll('.ika-settings,.ika-image-card').forEach(n=>n.dataset.theme=resolvedTheme());
 }
 async function saveCapture(start,end) {
-    if(generationChat&&protocolLocked)throw Error('本轮生成使用固定捕捉协议，请等待生成结束后修改标签');
+    if(gen.chat&&gen.protocolLocked)throw Error('本轮生成使用固定捕捉协议，请等待生成结束后修改标签');
     validateCaptureProtocol({start,end},settings.promptConfig.params.eggMarker,reasoningFormat());
-    const old={start:settings.startTag,end:settings.endTag};
+    const old={start:settings.startTag,end:settings.endTag},chatId=currentChat();
     await savePromptConfig({...settings.promptConfig,capture:{start,end}});
+    if(currentChat()!==chatId){renderAll();return;}
     for(const message of ctx().chat){message.extra??={};for(let swipe=0;swipe<Math.max(1,message.swipes?.length||0);swipe++)(message.extra[captureField(message.extra,swipe)]??={})[swipe]??=old;}
     await ctx().saveChat();renderAll();
 }
@@ -969,10 +1109,9 @@ async function saveFile(blob,name){
     const link=el('a');link.href=objectURL;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(objectURL),60000);
 }
 async function exportPromptFile(profile){
-    // Snapshot before reading the image so edits during export cannot mix two configurations.
-    const bundle=Array.isArray(profile),snapshots=structuredClone(bundle?profile:[profile]),items=[];
+    const bundle=Array.isArray(profile),snapshots=structuredClone(bundle?profile:[profile]);
     if(!snapshots.length||snapshots.length>100)throw Error('配置包需包含 1～100 个串');
-    for(const snapshot of snapshots){const preview=await exportPreview(snapshot.preview?.url,{getBlob:imageStorage.getBlob});items.push(promptFileData(snapshot,preview));}
+    const items=snapshots.map(snapshot=>promptFileData(snapshot));
     const data=bundle?promptBundleData(items):items[0],blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),name=bundle?`配置包-${items.length}串.json`:promptFilename(data.name);
     if(blob.size>(bundle?PROMPT_BUNDLE_LIMIT:PROMPT_FILE_LIMIT))throw Error(bundle?'配置包不能超过 20 MB':'画师串文件不能超过 1 MB');
     return prepareFileDownload(blob,name);
@@ -992,7 +1131,7 @@ function prepareFileDownload(blob,name){
 }
 async function downloadImages(images){
     const ios=window.__TAURITAVERN_HOST__?.platform==='ios'||/iPad|iPhone|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
-    if(ios&&images.length>1)return showImageBatchExport({parent:settingsPopup.dlg,images,prepareFile:image=>imagePresentation.file(image),saveFile,makeZip:async files=>{
+    if(ios&&images.length>1&&settingsPopup?.dlg)return showImageBatchExport({parent:settingsPopup.dlg,images,prepareFile:image=>imagePresentation.file(image),saveFile,makeZip:async files=>{
         if(!globalThis.JSZip)await import('/lib/jszip.min.js');const zip=new JSZip();for(const file of files){let name=file.name,n=1;while(zip.file(name))name=file.name.replace(/(\.[^.]+)$/,`-${++n}$1`);zip.file(name,file.blob);}return zip.generateAsync({type:'blob',compression:'STORE'});
     }});
     return downloadImageSelection(images,{getFile:imagePresentation.file,saveBlob:saveFile});
@@ -1002,86 +1141,16 @@ function imageRecord(url){
     for(const message of ctx().chat)for(const {record} of swipeImageRecords(message))for(const version of imageVersions(record))if(path(version.url)===path(url))return version;
     for(const profile of settings.profiles)if(profile.preview?.url&&path(profile.preview.url)===path(url))return {profileName:profile.name,...profile.preview};
 }
-async function showImageParameters(item,image,parent){
-    const box=el('section',undefined,'ika-image-parameters'),header=el('header',undefined,'ika-parameter-header'),copy=el('button','复制参数','ika-button');
-    copy.type='button';copy.disabled=true;header.append(el('h3','图片参数'),copy);
-    const status=el('p','正在读取原图…','ika-muted'),scroll=el('div',undefined,'ika-parameter-scroll');scroll.tabIndex=0;scroll.setAttribute('aria-label','图片参数内容');box.append(header,status,scroll);
-    const popup=showPanelPage(box,{parent,kind:'parameters',closeLabel:'返回图片'});
-    let complete;
-    bindButtonPress(copy,async()=>{try{await navigator.clipboard.writeText(complete);status.textContent='已复制';}catch{status.textContent='复制失败，可长按或选中提示词复制';}});
-    try{
-        const stored=await imageStorage.getMetadata(item.url);
-        let metadata=stored?.parsed;
-        if(!metadata)try{metadata=await readGenerationMetadata(await imageStorage.getBlob(item.url));}catch(error){metadata={error:error.message};}
-        if(!box.isConnected)return;
-        metadata.width??=image.naturalWidth;metadata.height??=image.naturalHeight;
-        const info=generationInfo(metadata,stored?.record??imageRecord(item.url)),p=info.parameters,grid=el('dl',undefined,'ika-parameter-grid');scroll.append(grid);
-        const value=(key,label,data)=>{if(data===undefined||data===null)return;const row=el('div'),output=el('dd',typeof data==='boolean'?(data?'开启':'关闭'):String(data));output.dataset.field=key;row.append(el('dt',label),output);grid.append(row);};
-        value('profile','配置',info.profileName);value('model','模型',info.model);if(info.width&&info.height)value('size','尺寸',`${info.width} × ${info.height}`);
-        for(const [key,label,data] of [['steps','步数',p.steps],['scale','Guidance',p.scale],['seed','种子',p.seed],['sampler','采样器',p.sampler],['schedule','噪声表',p.noise_schedule??p.scheduler],['imageLayout','构图来源',p.imageLayout?({model:'AI 选择',fallback:'缺失／无效标记回退',history:'历史画幅',manual:'单图指定',fixed:'固定尺寸'}[p.imageLayout.source]??p.imageLayout.source):undefined],['cfg_rescale','CFG Rescale',p.cfg_rescale],['sm','SMEA',p.sm],['sm_dyn','SMEA Dyn',p.sm_dyn]])value(key,label,data);
-        const prompt=(label,text,key)=>{const section=el('section'),pre=el('pre',text??'未记录');pre.dataset.field=key;section.append(el('h4',label),pre);scroll.append(section);};
-        prompt('正面提示词',info.prompt,'prompt');prompt('负面提示词',info.negative,'negative');
-        info.characters.forEach((character,index)=>{prompt(`角色 ${index+1} · 正面`,character.positive,`character-${index}-positive`);if(character.negative)prompt(`角色 ${index+1} · 负面`,character.negative,`character-${index}-negative`);if(character.centers)prompt(`角色 ${index+1} · 位置`,JSON.stringify(character.centers),`character-${index}-centers`);});
-        if(info.source)prompt('模型来源',info.source,'source');
-        const extra=el('details',undefined,'ika-parameter-extra');extra.append(el('summary','其他生成参数'));scroll.append(extra);
-        extra.addEventListener('toggle',()=>{if(!extra.open||extra.querySelector('pre'))return;const omit=new Set(['prompt','uc','negative_prompt','v4_prompt','v4_negative_prompt','model','width','height','steps','scale','seed','sampler','noise_schedule','scheduler']);extra.append(el('pre',JSON.stringify({parameters:Object.fromEntries(Object.entries(p).filter(([key])=>!omit.has(key))),metadata:info.metadata,record:stored?.record},null,2)));});
-        complete=JSON.stringify({profileId:info.profileId,profileName:info.profileName,model:info.modelId||info.model,source:info.source,width:info.width,height:info.height,prompt:info.prompt,uc:info.negative,...p},null,2);copy.disabled=false;
-        status.textContent=metadata.error?'原图元数据读取失败，已显示现有生成记录':!info.prompt&&!info.negative?'图片未包含可识别的提示词信息':'';
-    }catch(error){status.textContent='原图读取失败：'+error.message;}
-    finally{await popup;}
-}
-async function openImage(url,name,gallery,options={}) {
-    const view=el('div',undefined,'ika-image-viewer'),image=el('img');
-    const items=gallery?.length?[...gallery]:[{url,name:name||decodeURIComponent(new URL(url,location.href).pathname.split('/').at(-1))}];
-    let index=Math.max(0,items.findIndex(item=>options.selected?item===options.selected:item.url===url)),dispose=()=>{},close=()=>{},dialog,controlsVisible=false,deleting=false,regenerating=false;
-    view.append(image);image.dataset.initialFocus='true';view.dataset.gallery=String(!!gallery);
-    const setControls=visible=>{controlsVisible=visible;if(dialog)dialog.dataset.controlsVisible=String(visible);};
-    const actions=el('nav',undefined,'ika-viewer-actions'),parameters=el('button','图片参数','ika-button'),remove=el('button','删除图片','ika-button ika-danger'),regenerate=el('button','重新生成','ika-button');
-    actions.setAttribute('aria-label','图片操作');parameters.type=remove.type='button';actions.append(parameters,remove);view.append(actions);
-    if(options.regenerate){regenerate.type='button';actions.prepend(regenerate);}
-    const navigation=el('nav',undefined,'ika-gallery-navigation');navigation.setAttribute('aria-label',options.navigationLabel||'图库浏览');
-    const previous=el('button','‹','ika-button'),next=el('button','›','ika-button'),position=el('span');
-    previous.type=next.type='button';previous.setAttribute('aria-label','上一张');next.setAttribute('aria-label','下一张');position.setAttribute('aria-live','polite');
-    navigation.append(previous,position,next);if(gallery?.length>1)view.append(navigation);
-    const change=step=>{const target=index+step;if(deleting||regenerating||target<0||target>=items.length)return;index=target;paint();};
-    const updateButtons=()=>{
-        const busy=deleting||regenerating;
-        parameters.disabled=regenerate.disabled=busy;regenerate.textContent=regenerating?'生成中…':'重新生成';
-        previous.disabled=busy||index===0;next.disabled=busy||index===items.length-1;
-        navigation.hidden=items.length<2;
-        try{if(!browserRef(items[index].url))imageArchiveLocation(items[index].url,location.href);remove.disabled=busy;}catch{remove.disabled=true;}
-    };
-    const paint=()=>{
-        dispose();image.alt=items[index].name||'图片预览';bindImage(image,items[index].url);
-        position.textContent=`${index+1} / ${items.length}`;updateButtons();
-        dispose=bindImageZoom(view,image,{onTap:()=>setControls(!controlsVisible),onPrevious:()=>change(-1),onNext:()=>change(1)});
-    };
-    bindButtonPress(previous,()=>change(-1));bindButtonPress(next,()=>change(1));paint();
-    bindButtonPress(parameters,guard(()=>{if(!deleting&&!regenerating)return showImageParameters(items[index],image,dialog);}));
-    bindButtonPress(regenerate,guard(async()=>{
-        if(deleting||regenerating||!options.regenerate)return;
-        regenerating=true;updateButtons();
-        try{await options.regenerate(items[index]);}
-        finally{regenerating=false;if(view.isConnected)paint();}
-    }));
-    bindButtonPress(remove,guard(async()=>{
-        if(deleting||regenerating)return;deleting=true;updateButtons();
-        try{
-            const item=items[index],file=await storedLocation(item.url);
-            if(!await deleteImages(file.folder,[item.url],{parent:dialog}))return;
-            if(!view.isConnected)return;
-            items.splice(items.indexOf(item),1);if(!items.length){close();return;}index=Math.min(index,items.length-1);paint();
-        }finally{
-            deleting=false;if(view.isConnected)updateButtons();
-        }
-    }));
-    view.addEventListener('keydown',event=>{if(event.key==='Tab')setControls(true);});
-    try{await showPopup(view,POPUP_TYPE.TEXT,'',{wide:true,onOpen:popup=>{
-        dialog=popup.dlg;dialog.classList.add('ika-image-viewer-dialog');setControls(false);
-        const closeButton=dialog.querySelector('.ika-page-controls button');if(closeButton)closeButton.textContent='×';
-        close=()=>{if(popup.completeAffirmative)popup.completeAffirmative();else popup.dlg.close();};
-    }});}finally{dispose();}
-}
+const {openImage}=createImageViewer({
+    showPopup,
+    textPopupType:POPUP_TYPE.TEXT,
+    bindImage,
+    imageStorage,
+    imageRecord,
+    storedLocation,
+    deleteImages,
+    guard,
+});
 async function queueStatus() {
     const url=validateQueueURL(settings.queueUrl);
     return requestQueue(url+'/ping');
@@ -1119,30 +1188,7 @@ async function requestImage(request,task,canContinue) {
     return run();
 }
 const translatePrompt=createPromptTranslator({getHeaders:()=>ctx().getRequestHeaders()});
-async function showPrompt(prompt,vibes=[],profileName='',pending=false,vibeEnabled=true,onEdit,selectionNote=''){
-    const view=el('section',undefined,'ika-prompt-view'),original=el('pre',prompt);view.append(el('h3','绘图提示词'),original);let popup;
-    const metadata=el('div',undefined,'ika-prompt-metadata');if(selectionNote)metadata.append(el('span',selectionNote),el('span','Vibe 随实际选中的配置确定'));else metadata.append(el('span',(pending?'当前配置：':'配置：')+(profileName||'未记录')),el('span',(pending?'Vibe 候选：':'Vibe：')+(pending&&!vibeEnabled?'已关闭':vibes.length?vibes.map(v=>v.name||v.id).join('、'):pending?'未选择':'未使用')));view.append(metadata);
-    const actions=el('div',undefined,'ika-translation-actions'),buttons=new Map();
-    const providers=[['google','Google 翻译'],['bing','Microsoft 翻译']];
-    for(const [provider,label] of providers){const button=el('button',label,'ika-button');button.type='button';button.dataset.translationProvider=provider;button.onclick=()=>runTranslation(provider);buttons.set(provider,button);actions.append(button);}
-    const note=el('p','','ika-muted');note.setAttribute('role','status');note.hidden=true;
-    const fallback=el('a','在 Google 翻译中打开');fallback.href='https://translate.google.com/?'+new URLSearchParams({sl:'auto',tl:'zh-CN',text:prompt,op:'translate'});fallback.target='_blank';fallback.rel='noopener noreferrer';fallback.hidden=true;
-    const translated=el('pre');translated.hidden=true;translated.setAttribute('aria-live','polite');
-    const runTranslation=async(provider)=>{const button=buttons.get(provider);if(button.disabled)return;for(const item of buttons.values())item.disabled=true;button.textContent='翻译中…';note.textContent='';note.hidden=fallback.hidden=translated.hidden=true;let failed=false;try{
-        const result=await translatePrompt(prompt,(index,total)=>{button.textContent=total>1?`翻译中 ${index}/${total}`:'翻译中…';},{provider});
-        translated.textContent=result;translated.hidden=false;
-        note.textContent=providers.find(([name])=>name===provider)[1];note.hidden=false;
-    }catch(error){failed=true;note.textContent=['TimeoutError','AbortError'].includes(error.name)?'翻译超时，请重试':error instanceof TypeError?'翻译连接失败，请重试':String(error.message||error);note.hidden=false;fallback.hidden=provider!=='google';
-    }finally{for(const [name,label] of providers){const item=buttons.get(name);item.disabled=false;item.textContent=failed&&name===provider?'重试 '+label:label;}}};
-    if(onEdit){
-        const edit=el('button','编辑提示词','ika-button'),editor=el('div',undefined,'ika-tag-editor'),input=el('textarea'),controls=el('div',undefined,'ika-actions'),commit=el('button','保存并生成新图','ika-button'),cancel=el('button','取消编辑','ika-button'),error=el('p','','ika-muted');
-        edit.type=commit.type=cancel.type='button';input.value=prompt;input.setAttribute('aria-label','编辑本次 tag 提示词');error.setAttribute('role','alert');editor.hidden=true;controls.append(commit,cancel);editor.append(input,controls,error);view.append(edit,editor);
-        edit.onclick=()=>{editor.hidden=false;original.hidden=edit.hidden=actions.hidden=true;input.focus({preventScroll:true});};
-        cancel.onclick=()=>{editor.hidden=true;original.hidden=edit.hidden=actions.hidden=false;error.textContent='';};
-        commit.onclick=async()=>{if(commit.disabled)return;commit.disabled=cancel.disabled=true;error.textContent='';try{await onEdit(input.value);if(popup?.completeAffirmative)popup.completeAffirmative();else popup?.dlg.close();}catch(cause){error.textContent=String(cause.message||cause);}finally{commit.disabled=cancel.disabled=false;}};
-    }
-    view.append(actions,note,fallback,translated);await showPopup(view,POPUP_TYPE.TEXT,'',{wide:true,onOpen:value=>{popup=value;popup.dlg.classList.add('ika-content-dialog','ika-prompt-dialog');}});
-}
+const showPrompt=createPromptViewer({showPopup,textPopupType:POPUP_TYPE.TEXT,translatePrompt});
 async function importVibeFiles(files,options){
     const items=await readVibeFiles(files,options);
     const result=await direct.import({data:{vibes:items}});
@@ -1154,24 +1200,18 @@ async function exportVibeFiles(ids){
     return prepareFileDownload(blob,name);
 }
 const canonicalRef=url=>canonicalImageRef(url,location.href);
-async function buildThumbnails(images){
-    const urls=new Set([...images.map(image=>image.url),]);
-    let failed=0;
-    for(const url of urls){try{if(!browserRef(url))await folderStorage.rebuildThumbnail(url);}catch{failed++;}}
-    return failed;
-}
 async function imageAPI(endpoint,body) {
     const res=await checkedFetch(endpoint==='delete'?'image-delete':'image-list','/api/images/'+endpoint,{method:'POST',headers:ctx().getRequestHeaders(),body:JSON.stringify(body)},{fetchImpl:hostFetch});
     return res;
 }
 function checkMigrationScope(){if(!ownsSettings())throw new SaveCancelledError();}
 async function savedExtensions(){
-    checkMigrationScope();
-    const response=await fetchHostSettings();
-    if(!response.ok)throw Error(`宿主读取失败（HTTP ${response.status}）`);
-    const data=JSON.parse((await response.json()).settings);
-    if(!data.extension_settings||typeof data.extension_settings!=='object')throw Error('无法读取当前账号设置');
-    checkMigrationScope();return data.extension_settings;
+    return readHostExtensionSettings({
+        fetchSettings:fetchHostSettings,
+        isCurrent:ownsSettings,
+        readError:status=>`宿主读取失败（HTTP ${status}）`,
+        formatError:'无法读取当前账号设置',
+    });
 }
 async function migrationPreview(source){
     const saved=await savedExtensions();
@@ -1201,24 +1241,124 @@ async function migrationPreview(source){
         });
     })};
 }
-async function listImages(){return readGallery(undefined,true);}
-async function listFolderImages(folder){return readGallery(folder,false);}
+function readFullGallery({force=false}={}){
+    checkMigrationScope();
+    if(!force&&galleryCache)return Promise.resolve(galleryCache);
+    if(force){galleryEpoch++;fullGallery=null;galleryCache=null;}
+    if(!fullGallery){
+        const token=galleryEpoch;
+        const publish=overviewSummaries.images.capture();
+        const job=readGallery(undefined,true).then(result=>{
+            if(result.complete&&token===galleryEpoch){
+                galleryCache=result;
+                publish(String(result.items.length));
+            }
+            return result;
+        }).finally(()=>{if(fullGallery===job)fullGallery=null;});
+        fullGallery=job;
+    }
+    return fullGallery;
+}
+async function listImages(options){return (await readFullGallery(options)).items;}
+async function listFolderImages(folder){return (await readGallery(folder,false)).items;}
 async function readGallery(directory,includeBrowser){
     checkMigrationScope();
-    const {items,issues}=await galleryInventory({current:settings,legacy:extension_settings.miao_nai_image,origin:location.href,
+    const result=await galleryInventory({current:settings,legacy:extension_settings.miao_nai_image,origin:location.href,
         listDirectories:async()=>(await imageAPI('folders',{})).json(),
         listNames:async folder=>(await imageAPI('list',{folder,sortField:'date',sortOrder:'desc'})).json(),
         directory,listBrowser:includeBrowser?()=>browserStorage.list():undefined,
         exists:async url=>{const response=await hostFetch(url,{method:'HEAD'});if(!response.ok&&response.status!==404)throw Error();return response.ok;}
     });
     checkMigrationScope();
-    if(issues.length)notices.warning(issues.join('；'));
-    return items;
+    if(result.issues.length)notices.warning(result.issues.join('；'));
+    return result;
 }
 function indexChatImages(){
     const context=archiveContext(ctx());let changed=false;
     for(const message of ctx().chat)for(const {record} of swipeImageRecords(message))for(const version of imageVersions(record))if(!version.deleted&&version.url)changed=rememberImage(settings.imageArchive,version.url,version.archive||record.archive||context,location.href)||changed;
-    if(changed)save();
+    if(changed){invalidateGallery();save();}
+}
+async function confirmChatWritebacksSaved(applied,chatMeta){
+    const c=ctx(),{chatFile,isGroup,avatar}=chatMeta;
+    const needed=new Set(applied.map(item=>item.messageId).filter(Boolean));
+    if(!needed.size)return;
+    const found=new Map();
+    const ttHandle=!isGroup&&avatar?.endsWith('.png')?bindingHost.tt()?.api?.chat?.open?.({kind:'character',characterId:avatar.slice(0,-4),fileName:chatFile}):null;
+    if(ttHandle?.history?.tail&&ttHandle.history.before){
+        let page=await ttHandle.history.tail({limit:20}),bytes=0;
+        for(let batch=0;batch<100&&found.size<needed.size;batch++){
+            if(!Array.isArray(page.messages))throw Error('宿主聊天分页格式无效');
+            bytes+=new TextEncoder().encode(JSON.stringify(page.messages)).length;
+            if(bytes>32*1024*1024)throw Error('聊天回读核验超过预算');
+            for(const msg of page.messages){const id=imageMessageId(msg);if(id&&needed.has(id))found.set(id,msg);}
+            if(!page.hasMoreBefore)break;
+            page=await ttHandle.history.before(page,{limit:20});
+        }
+    }else if(!isGroup&&avatar&&isValidChatId(chatFile)){
+        const response=await hostFetch('/api/chats/get',{method:'POST',headers:c.getRequestHeaders(),body:JSON.stringify({avatar_url:avatar,file_name:chatFile})});
+        if(!response.ok)throw Error(`聊天回读核验失败（HTTP ${response.status}）`);
+        await readBindingChatObjects(response,{find:msg=>{
+            const id=imageMessageId(msg);
+            if(id&&needed.has(id))found.set(id,msg);
+            return found.size===needed.size;
+        }});
+    }else if(isGroup&&isValidChatId(chatFile)){
+        const response=await hostFetch('/api/chats/group/get',{method:'POST',headers:c.getRequestHeaders(),body:JSON.stringify({id:chatFile})});
+        if(!response.ok)throw Error(`群聊回读核验失败（HTTP ${response.status}）`);
+        await readBindingChatObjects(response,{find:msg=>{
+            const id=imageMessageId(msg);
+            if(id&&needed.has(id))found.set(id,msg);
+            return found.size===needed.size;
+        }});
+    }else{
+        return;
+    }
+    for(const item of applied){
+        const persisted=found.get(item.messageId);
+        const rec=persisted&&readSwipeImage(persisted,item.swipe,item.slot);
+        if(!persisted||!imageVersions(rec).some(v=>v.url===item.url))throw Error('聊天记录保存尚未落盘，已保留待同步记录');
+    }
+}
+function flushPendingWritebacks(){
+    const job=pendingWritebackTail.catch(()=>{}).then(async()=>{
+        if(!ownsSettings())return;
+        const chatKey=activeChatKey();
+        if(!chatKey)return;
+        const entries=pendingWritebacks.forChat(chatKey);
+        if(!entries.length)return;
+        const c=ctx(),chat=c.chat;
+        if(!Array.isArray(chat)||!chat.length)return;
+        const isGroup=c.groupId!=null&&String(c.groupId)!=='';
+        const chatMeta={chatFile:String(c.getCurrentChatId?.()??''),isGroup,avatar:!isGroup?c.characters?.[c.characterId]?.avatar:null};
+        const applied=[],staleIds=[];
+        let written=0;
+        for(const entry of entries){
+            const matched=matchPendingTarget(chat,entry,{messagePattern,reasoningFormat});
+            if(!matched){staleIds.push(entry.id);continue;}
+            const {message,block}=matched;
+            if(!imageMessageId(message)&&entry.messageId)message.ika_image_id=entry.messageId;
+            const slot=blockSlot(block);
+            const liveRecord=state(message,`${entry.swipe}:${slot}`);
+            if(!imageVersions(liveRecord).some(v=>v.url===entry.url)){
+                writeSwipeImage(message,entry.swipe,slot,appendImageVersion(liveRecord,{url:entry.url,created:entry.created,archive:entry.archive}));
+                written++;
+            }
+            applied.push({id:entry.id,messageId:imageMessageId(message),swipe:entry.swipe,slot,url:entry.url});
+        }
+        if(staleIds.length)pendingWritebacks.removeIds(staleIds);
+        if(!applied.length)return;
+        if(written>0&&activeChatKey()===chatKey)renderAll();
+        imageSaves++;
+        try{
+            const saved=await inStage('chat-save',()=>ctx().saveChat());
+            if(saved===false)throw Error('聊天记录保存未完成，已保留待同步记录');
+        }finally{imageSaves--;}
+        await confirmChatWritebacksSaved(applied,chatMeta);
+        pendingWritebacks.removeIds(applied.map(item=>item.id));
+        notices.success(applied.length>1?`已自动同步 ${applied.length} 张后台生成的图片`:'已自动同步后台生成的图片','鱿鱿绘');
+    });
+    pendingWritebackTail=job;
+    return job;
 }
 async function deleteImages(folder,names,{parent}={}) {
     if(folder)validateArchivePath(folder);
@@ -1238,11 +1378,23 @@ async function deleteImages(folder,names,{parent}={}) {
         catch(error){failure=error;break;}
     }
     const paths=removed.map(name=>allowed.get(name).url);let changed=false;
-    for(const name of removed)delete settings.imageArchive[allowed.get(name).url];if(removed.length)save();
+    if(paths.length)pendingWritebacks.removeByUrls(paths,canonicalRef);
+    if(removed.length){
+        const removedSet=new Set(removed);
+        for(const key of Object.keys(settings.imageArchive)){
+            let ref;try{ref=canonicalRef(key);}catch{continue;}
+            if(removedSet.has(ref))delete settings.imageArchive[key];
+        }
+        invalidateGallery();save();
+    }
     for(const message of ctx().chat)for(const {swipe,slot,record,owner} of swipeImageRecords(message)) {
         if(markImageVersionsDeleted(record,paths)){changed=true;writeSwipeImage(message,swipe,slot,record,owner);}
     }
-    for(const p of settings.profiles)if(p.preview?.url){try{if(removed.includes(canonicalRef(p.preview.url))){delete p.preview;save();settingsHost?.dispatchEvent(new Event('ika-profile-previews'));}}catch{}}
+    for(const p of settings.profiles){
+        if(!p.preview?.url)continue;
+        let previewRef;try{previewRef=canonicalRef(p.preview.url);}catch{continue;}
+        if(removed.includes(previewRef)){delete p.preview;save();settingsHost?.dispatchEvent(new Event('ika-profile-previews'));}
+    }
     if(changed)await ctx().saveChat();renderAll();
     if(removed.length)notices.success(`已清理 ${removed.length} 张图片`);
     if(failure)throw failure;
@@ -1252,44 +1404,51 @@ async function openSettings(initialTab,initialPage) {
     if(!['resources','bindings','preferences'].includes(initialTab))initialTab=undefined;
     if(settingsPopup?.dlg?.isConnected||settingsHost?.isConnected){if(initialTab)settingsHost.dispatchEvent(new CustomEvent('ika-open-section',{detail:{section:initialTab}}));return;}
     let closeRequest=null,approved=false,shellDispose=()=>{},popupHost;
-    const canClose=async()=>{if(approved)return true;if(pendingSettingsConfirm){pendingSettingsConfirm(false);return false;}if(!await panel.guardLeave())return false;approved=true;panel.dispose();return true;};
+    const canClose=async()=>{if(approved)return true;if(confirmController.cancelPending())return false;if(!await panel.guardLeave())return false;approved=true;panel.dispose();return true;};
     const requestClose=()=>{if(closeRequest)return closeRequest;closeRequest=(async()=>{try{if(!await canClose())return false;if(popupHost?.completeAffirmative)await popupHost.completeAffirmative();else popupHost?.dlg.close();return true;}catch(error){approved=false;errorPopup(error);return false;}})().finally(()=>{closeRequest=null;});return closeRequest;};
-    const panel=createSettingsPanel({initializeUiTheme,characterBindings,settings,save,persistSettings,initialTab,
+    const panel=createSettingsPanel({overviewSummaries,overviewLifetime:summaryLifetime.signal,getManifest,initializeUiTheme,characterBindings,settings,save,persistSettings,initialTab,
         confirmCustomVibeOrigin:({generationOrigin,encodeOrigin})=>confirmSettings(`在线编码将使用同一个 API Key。生图站点：${generationOrigin}\n编码站点：${encodeOrigin}\n只有在你信任该编码站点时才继续保存。`,'确认跨站点 Vibe 编码',{confirmLabel:'确认并保存'}),
         migrationPreview,confirmAction:confirmSettings,
-        cleanLegacyCopies:async items=>{const urls=items.filter(i=>i.source==='folder'&&!browserRef(i.url)).map(i=>i.url);if(urls.length&&await confirmSettings(`清理与当前范围内 ${urls.length} 张原图匹配的旧 JPG 缓存？`,'清理旧 JPG 缓存')){const count=await folderStorage.cleanLegacyCopies(urls);notices.info(`已清理 ${count} 个旧 JPG 副本`);}},
-        buildThumbnails,
+        cleanLegacyCopies:async items=>{const urls=items.filter(i=>i.source==='folder'&&!browserRef(i.url)).map(i=>i.url);if(urls.length&&await confirmSettings(`清理与当前范围内 ${urls.length} 张原图匹配的旧 JPG 导出副本？`,'清理旧 JPG 导出副本')){const count=await folderStorage.cleanLegacyCopies(urls);notices.info(`已清理 ${count} 个旧 JPG 副本`);}},
         theme:resolvedTheme,onTheme:applyTheme,onError:errorPopup,
         confirmDeleteProfiles:profiles=>{const question=el('div'),list=el('ul',undefined,'ika-delete-profile-list');question.append(el('p',`删除选中的 ${profiles.length} 个串？`));for(const profile of profiles)list.append(el('li',profile.name));question.append(list,el('p','只移除配置，保留已保存的例图文件和聊天图片。'));return confirmSettings(question,`删除 ${profiles.length} 个串`);},
-        refreshProfilePreview:(profile,options)=>profilePreviews.refresh(profile,{...options,scope:{storage:storageSnapshot(),...generationOptions(settings)}}),getPreviewState:profile=>profilePreviews.state(profile),
-        exportPromptFile,restorePromptPreview:async(preview,profile)=>{
-            const data=await previewPNG(preview);ensureProfileIds([profile]);
-            const url=await saveGeneratedImage(data,{...storageSnapshot(),folder:"鱿鱿-例图"},`ika-sample-${Date.now()}-${randomId()}`,{kind:"sample",profileName:profile.name});
-            return {url,signature:sampleSignature(profile,settings.vibeLibrary,settings.samplePrompt),created:Date.now()};
-        },
-        onChange:()=>{
-            autoSession=null;refreshFloating();renderAll();
+        refreshProfilePreview:(profile,options)=>{
+            if(!settings.enabled){notices.info('鱿鱿绘已关闭，请在设置中开启后再生成','鱿鱿绘');return;}
+            return profilePreviews.refresh(profile,{...options,scope:{storage:storageSnapshot(),...generationOptions(settings)}});
+        },getPreviewState:profile=>profilePreviews.state(profile),
+        exportPromptFile,
+        onChange:options=>{
+            gen.autoSession=null;
+            if(options?.enabledChanged){
+                overviewSummaries.generation.invalidate();
+                if(!settings.enabled)promptInjection.clear();
+                else void promptInjection.reload().catch(()=>{});
+            }
+            refreshFloating();renderAll();
         },
         saveKey:async input=>{
             const key=input.trim()||await directVault.get();
             if(!key)throw Error('请填写官方 NovelAI Key');
             const hash=await fingerprintKey(key);
-            await directVault.set(key);assertKeyUser();settings.keyHash=hash;
+            writingSecret++;
+            try{await directVault.set(key);}finally{writingSecret--;}
+            assertKeyUser();settings.keyHash=hash;overviewSummaries.generation.invalidate();
             await persistSettings({key:'official-credentials',select:s=>s.keyHash});
             notices.success('官方 NovelAI Key 已保存');
         },
-        saveCustomConnection:async(values,{notify=true}={})=>{if(getCurrentUserHandle()!==directUser)throw Error('酒馆用户已切换，请刷新页面后重试');await saveCustomConnection({settings,vault:customVault,...values,fingerprint:fingerprintKey,save});await persistSettings({key:'custom-connection',select:s=>connectionSnapshot(s)});if(notify)notices.success('自定义连接已保存');},
-        savePromptConfig,reloadPromptConfig,savePanelSettingsPatch,reinstallRegex:()=>installDefaults({manual:true}),readPromptParameters,savePromptParameters,listImages,deleteImages,saveCapture,queueStatus,openImage,downloadImages,bindImage,imageStorage,
-        chooseFloatingIcon:selected=>showFloatingIconPicker({parent:settingsPopup.dlg,selected}),
-        checkUpdate:force=>updater.check(force),installUpdate:()=>updater.install(),refreshPage:()=>location.reload(),
-        listVibes:()=>direct.list(),getVibePreview:(id,options)=>direct.preview(id,options),findVibeEncoding:input=>direct.findEncoding(input),getVibeSaveState:()=>direct.pending(),retryVibeSave:()=>direct.retry(),importVibeFiles,exportVibeFiles,
-        directKeyStatus:async()=>{
-            const hash=connectionSnapshot(settings).keyHash;
-            const slot=settings.naiConnection==='custom'?customSecretSlot:hostSecrets.SECRET_KEYS.NOVEL;
-            const key=hash?await activeVault().get():'';
-            const state=hostSecrets.secret_state?.[slot];
-            return {ready:Boolean(key&&await fingerprintKey(key)===hash),serverSaved:state===true||Boolean(state?.length)};
+        saveCustomConnection:async(values,{notify=true}={})=>{
+            if(getCurrentUserHandle()!==directUser)throw Error('酒馆用户已切换，请刷新页面后重试');
+            writingSecret++;
+            try{await saveCustomConnection({settings,vault:customVault,...values,fingerprint:fingerprintKey,save});}finally{writingSecret--;}
+            overviewSummaries.generation.invalidate();
+            await persistSettings({key:'custom-connection',select:s=>connectionSnapshot(s)});
+            if(notify)notices.success('自定义连接已保存');
         },
+        savePromptConfig,reloadPromptConfig,savePanelSettingsPatch,reinstallRegex:()=>installDefaults({manual:true}),readPromptParameters,savePromptParameters,listImages,deleteImages,saveCapture,queueStatus,openImage,downloadImages,bindImage,imageStorage,
+        chooseFloatingIcon:selected=>showFloatingIconPicker({parent:settingsPopup?.dlg,selected}),
+        checkUpdate:force=>updater.check(force),installUpdate:async()=>{await updater.install();versionSummary?.invalidate({forget:true});},refreshPage:()=>location.reload(),
+        listVibes:()=>direct.list(),getVibePreview:(id,options)=>direct.preview(id,options),findVibeEncoding:input=>direct.findEncoding(input),getVibeSaveState:()=>direct.pending(),retryVibeSave:()=>direct.retry(),importVibeFiles,exportVibeFiles,
+        directKeyStatus,
         readConnectionKey:()=>activeVault().get(),
         closeSettings:requestClose,
         encodeVibe:async body=>{
@@ -1307,7 +1466,7 @@ async function openSettings(initialTab,initialPage) {
         settingsPopup=popup;popupHost=popup;popup.dlg.classList.add('ika-settings-dialog');shellDispose=bindSettingsShell({panel,dialog:popup.dlg,requestClose});
         if(initialPage)showPanelPage(initialPage.content,{...initialPage.options,parent:popup.dlg}).finally(()=>{if(popup.completeAffirmative)popup.completeAffirmative();else popup.dlg.close();}).catch(errorPopup);
     }});}
-    finally{shellDispose();panel.dispose();pendingSettingsConfirm?.(false);settingsHost=null;settingsPopup=null;}
+    finally{shellDispose();panel.dispose();confirmController.cancelPending();settingsHost=null;settingsPopup=null;}
 }
 function mountMenu() {
 
@@ -1320,33 +1479,35 @@ function mountMenu() {
     const menu=document.getElementById('extensionsMenu');if(menu)menu.append(item);
 }
 function refreshFloating(){
-    floatingDispose();floatingDispose=createFloatingEntry({settings,save,open:guard(openSettings),reroll:guard(()=>{
-        if(streamActive&&generationChat===currentChat()){notices.info('请等待本次回复输出完成');return;}
+    floatingDispose();floatingDispose=createFloatingEntry({settings,save,uiTheme:accountUiTheme(settings),open:guard(openSettings),reroll:guard(()=>{
+        if(!settings.enabled){notices.info('鱿鱿绘已关闭，请在设置中开启后再生成','鱿鱿绘');return;}
+        if(gen.isStreamingCurrent()){notices.info('请等待本次回复输出完成');return;}
         const message=latestImageMessage(ctx().chat),tags=message?blocks(message):[];
         if(!tags.length){notices.info('最新楼层没有可生成的 tag');return;}
         for(const block of tags)generate(message,block);
     })});
 }
 async function autoLatest() {
-    const session=autoSession;
+    const session=gen.autoSession;
     if(!settings.enabled||!session?.enabled||session.chat!==currentChat())return;
-    const message=latestImageMessage(ctx().chat),swipe=message?.swipe_id??0;
-    if(!message||!canAutoGenerate(ctx().chat,message,settings.mode,generationChat===currentChat()))return;
+    const message=latestImageMessage(ctx().chat);
+    if(!message||!canAutoGenerate(ctx().chat,message,settings.mode,gen.chat===currentChat()))return;
     const eggEnabled=session.eggEnabled;
     const marker=eggEnabled?session.marker:'';
     const parsed=parseGenerationBody(message.mes,messagePattern(message),reasoningFormat(),marker);
-    for(const {block,egg} of generationCandidates(parsed,{streaming:generationChat===currentChat(),eggEnabled})) {
+    for(const {block,egg} of generationCandidates(parsed,{streaming:gen.chat===currentChat(),eggEnabled})) {
         const id=`${currentChat()}:${ctx().chat.indexOf(message)}:${identity(message,block)}`;
         if(!session.existing.has(`${ctx().chat.indexOf(message)}:${identity(message,block)}`)&&!attempted.has(id)&&!state(message,identity(message,block)))generate(message,block,{automatic:true,egg});
     }
 }
 function scanStream() {
-    if(!settings.enabled||settings.mode!=='stream'||!streamActive||generationChat!==currentChat())return;
-    autoLatest();
+    if(!settings.enabled||settings.mode!=='stream'||!gen.isStreamingCurrent())return;
+    void autoLatest().catch(generationError);
 }
 function scheduleRender(automatic=false) {
-    autoScheduled ||= automatic;
-    clearTimeout(timer);timer=setTimeout(()=>guard(()=>{const auto=autoScheduled;autoScheduled=false;renderAll();if(auto)autoLatest();})(),80);
+    gen.autoScheduled ||= automatic;
+    clearTimeout(gen.renderTimer);
+    gen.renderTimer=setTimeout(()=>guard(()=>{const auto=gen.autoScheduled;gen.autoScheduled=false;renderAll();if(auto)return autoLatest();})(),80);
 }
 async function init() {
     const c=ctx(),signal=bootController.signal;
@@ -1356,7 +1517,7 @@ async function init() {
         signal.addEventListener('abort',()=>c.eventSource.removeListener(type,handler),{once:true});
     }
     signal.addEventListener('abort',()=>{
-        clearTimeout(timer);chatObserver?.disconnect();chatRootObserver?.disconnect();
+        gen.clearTimers();chatObserver?.disconnect();chatRootObserver?.disconnect();
         bindingHost.dispose();bindingManagement.dispose();characterBindingStorage.dispose();
         floatingDispose();promptInjection.clear();imagePresentation.dispose();
         document.querySelector('.ika-menu')?.remove();
@@ -1378,14 +1539,22 @@ async function init() {
     promptStarted=true;
     if(promptConfigValid)await reloadBindingContext();else promptInjection.clear();
     bindingHost.subscribe(async change=>{
-        if(['CHAT_CHANGED','CHAT_LOADED','PERSONA_CHANGED'].includes(change.name))bindingCapture=null;
+        if(['CHAT_CHANGED','CHAT_LOADED','PERSONA_CHANGED'].includes(change.name))gen.bindingCapture=null;
         const current=characterBindings.identity();
         if(['CHAT_CHANGED','CHAT_LOADED','PERSONA_CHANGED','CHARACTER_RENAMED','CHARACTER_DUPLICATED','CHARACTER_DELETED'].includes(change.name)||current.owners.some(o=>o.type===change.type&&o.stableKey===change.locator))await reloadBindingContext();
     });
-    bindingManagement.subscribe(change=>{const current=characterBindings.identity();if(change.external||(['saved','identity'].includes(change.kind)||change.kind==='initialized'&&!characterBindings.isLoading())&&current.owners.some(o=>o.type===change.target.type&&o.stableKey===change.target.locator))void reloadBindingContext();});
+    if(c.eventTypes.SETTINGS_LOADED)on(c.eventTypes.SETTINGS_LOADED,summaryCurrent);
+    window.addEventListener('focus',summaryCurrent,{signal});
+    let cardCount=ctx().characters?.length;
+    if(c.eventTypes.CHARACTER_PAGE_LOADED)on(c.eventTypes.CHARACTER_PAGE_LOADED,()=>{
+        if(cardCount!==ctx().characters?.length){cardCount=ctx().characters?.length;overviewSummaries.bindings.invalidate();}
+    });
+    bindingManagement.subscribe(change=>{
+        if(change.external || change.target?.type==='card' || change.name?.startsWith('CHARACTER_'))overviewSummaries.bindings.invalidate();
+        const current=characterBindings.identity();if(change.external||(['saved','identity'].includes(change.kind)||change.kind==='initialized'&&!characterBindings.isLoading())&&current.owners.some(o=>o.type===change.target.type&&o.stableKey===change.target.locator))void reloadBindingContext();});
     bindingHost.bind();
     bindPromptInjection({source:{on},eventTypes:c.eventTypes,injection:promptInjection});
-    on(c.eventTypes.GENERATION_AFTER_COMMANDS,()=>{if(bindingCapture){try{bindingCapture.bindings=structuredClone(characterBindings.rows());}catch{bindingCapture.bindings=[];}}});
+    on(c.eventTypes.GENERATION_AFTER_COMMANDS,()=>{if(gen.bindingCapture){try{gen.bindingCapture.bindings=structuredClone(characterBindings.rows());}catch{gen.bindingCapture.bindings=[];}}});
 
 
     document.addEventListener('click',event=>{
@@ -1398,36 +1567,57 @@ async function init() {
     },{signal});
     for(const name of ['CHAT_LOADED','MORE_MESSAGES_LOADED','USER_MESSAGE_RENDERED','MESSAGE_RECEIVED','CHARACTER_MESSAGE_RENDERED','MESSAGE_UPDATED','MESSAGE_SWIPED','MESSAGE_EDITED','MESSAGE_DELETED'])if(c.eventTypes[name])on(c.eventTypes[name],messageId=>{
         // Final rendering and swipe navigation must release any stale stream lock.
-        if(name==='MESSAGE_SWIPED'||name==='CHARACTER_MESSAGE_RENDERED'&&Number(messageId)===ctx().chat.length-1){streamActive=false;generationChat=null;}
-        if(name==='CHARACTER_MESSAGE_RENDERED'&&Number(messageId)===ctx().chat.length-1){const session=autoSession;void autoLatest().finally(()=>{if(autoSession===session&&!generationChat)autoSession=null;});}
-        if(['MESSAGE_RECEIVED','CHARACTER_MESSAGE_RENDERED'].includes(name)&&autoSession){const message=ctx().chat[Number(messageId)];if(message&&!message.is_user&&message===latestImageMessage(ctx().chat)){message.extra??={};const swipe=message.swipe_id??0,protocols=message.extra[captureField(message.extra,swipe)]??={};if(name==='MESSAGE_RECEIVED')protocols[swipe]=autoSession.capture;else protocols[swipe]??=autoSession.capture;}}
+        if(name==='MESSAGE_SWIPED'||name==='CHARACTER_MESSAGE_RENDERED'&&Number(messageId)===ctx().chat.length-1){gen.endStream();}
+        if(name==='CHARACTER_MESSAGE_RENDERED'&&Number(messageId)===ctx().chat.length-1){const session=gen.autoSession;void autoLatest().catch(generationError).finally(()=>{if(gen.autoSession===session&&!gen.chat)gen.autoSession=null;});}
+        if(['MESSAGE_RECEIVED','CHARACTER_MESSAGE_RENDERED'].includes(name)&&gen.autoSession){const message=ctx().chat[Number(messageId)];if(message&&!message.is_user&&message===latestImageMessage(ctx().chat)){message.extra??={};const swipe=message.swipe_id??0,protocols=message.extra[captureField(message.extra,swipe)]??={};if(name==='MESSAGE_RECEIVED')protocols[swipe]=gen.autoSession.capture;else protocols[swipe]??=gen.autoSession.capture;}}
         if(['MESSAGE_UPDATED','MESSAGE_EDITED','MESSAGE_DELETED'].includes(name))for(const task of running)taskTarget(task,true);
         scheduleRender(false);
     });
-    if(c.eventTypes.MESSAGE_SWIPE_DELETED)on(c.eventTypes.MESSAGE_SWIPE_DELETED,async({messageId,swipeId})=>{
+    if(c.eventTypes.MESSAGE_SWIPE_DELETED)on(c.eventTypes.MESSAGE_SWIPE_DELETED,guard(async({messageId,swipeId})=>{
         const message=ctx().chat[messageId];if(!message)return;
         for(const task of running)if(liveMessage(task.message,task.messageId)===message&&task.swipe>=swipeId)task.cancelled=true;
-        for(const field of snapshotFields)if(message[field]){const shifted={};for(const [key,ref] of Object.entries(message[field])){const parts=JSON.parse(key);if(parts[0]===swipeId)continue;if(parts[0]>swipeId)parts[0]--;shifted[JSON.stringify(parts)]=ref;}message[field]=shifted;}
+        for(const field of snapshotFields)if(message[field]){
+            const shifted={};
+            for(const [key,ref] of Object.entries(message[field])){
+                let parts;try{parts=JSON.parse(key);}catch{shifted[key]=ref;continue;}
+                if(!Array.isArray(parts)){shifted[key]=ref;continue;}
+                if(parts[0]===swipeId)continue;
+                if(parts[0]>swipeId)parts[0]--;
+                shifted[JSON.stringify(parts)]=ref;
+            }
+            message[field]=shifted;
+        }
         for(const field of captureFields)if(message.extra?.[field]){message.extra[field]=Object.fromEntries(Object.entries(message.extra[field]).filter(([key])=>Number(key)!==swipeId).map(([key,value])=>[Number(key)>swipeId?Number(key)-1:key,value]));}
         removeSwipeImages(message,swipeId);await ctx().saveChat();scheduleRender(false);
+    }));
+    on(c.eventTypes.CHAT_CHANGED,()=>{
+        attempted.clear();
+        const activeChat=currentChat(),key=activeChatKey();
+        for(const task of running)if(task.chat!==activeChat||(task.chatKey&&task.chatKey!==key))task.leftChat=true;
+        gen.resetChat();scheduleRender(false);
+        setTimeout(()=>{guard(indexChatImages)();guard(flushPendingWritebacks)();},0);
     });
-    on(c.eventTypes.CHAT_CHANGED,()=>{for(const task of running)task.cancelled=true;streamActive=false;generationChat=null;autoSession=null;scheduleRender(false);setTimeout(()=>guard(indexChatImages)(),0);});
-    for(const name of ['CHAT_LOADED','MORE_MESSAGES_LOADED'])if(c.eventTypes[name])on(c.eventTypes[name],()=>setTimeout(()=>guard(indexChatImages)(),0));
+    for(const name of ['CHAT_LOADED','MORE_MESSAGES_LOADED'])if(c.eventTypes[name])on(c.eventTypes[name],()=>setTimeout(()=>{guard(indexChatImages)();if(name==='CHAT_LOADED')guard(flushPendingWritebacks)();},0));
     on(c.eventTypes.GENERATION_STARTED,(type,options,dryRun)=>{
         // Quiet prompts and prompt previews do not render a chat reply and may
         // never emit GENERATION_ENDED. They must not hide the last floor's cards.
         if(dryRun||type==='quiet'||type==='impersonate')return;
-        streamActive=false;protocolLocked=false;generationChat=currentChat();
+        gen.streamActive=false;gen.protocolLocked=false;gen.chat=currentChat();
         const tail=latestImageMessage(ctx().chat);
-        bindingCapture={chat:currentChat(),tail:tail?{text:tail.mes,name:tail.name,swipe:tail.swipe_id??0,slots:new Set(blocks(tail).map(b=>snapshotSlot(tail.swipe_id??0,b)))}:null,existing:new WeakMap(ctx().chat.map(m=>[m,new Set(blocks(m).map(b=>snapshotSlot(m.swipe_id??0,b)))])),attempted:new WeakMap()};
-        autoSession={capture:{start:settings.startTag,end:settings.endTag},eggEnabled:settings.eggProfileEnabled&&(settings.promptConfig?.mode!=='builtin'||effectiveEnabled(settings.promptConfig,'egg')),chat:currentChat(),enabled:settings.enabled&&settings.mode!=='manual',marker:settings.eggProfileEnabled ? settings.promptConfig?.params?.eggMarker : '',existing:new Set(ctx().chat.flatMap((m,i)=>blocks(m).map(b=>`${i}:${identity(m,b)}`)))};
+        gen.bindingCapture={chat:currentChat(),tail:tail?{text:tail.mes,name:tail.name,swipe:tail.swipe_id??0,slots:new Set(blocks(tail).map(b=>snapshotSlot(tail.swipe_id??0,b)))}:null,existing:new WeakMap(ctx().chat.map(m=>[m,new Set(blocks(m).map(b=>snapshotSlot(m.swipe_id??0,b)))])),attempted:new WeakMap()};
+        gen.autoSession={capture:{start:settings.startTag,end:settings.endTag},eggEnabled:settings.eggProfileEnabled&&(settings.promptConfig?.mode!=='builtin'||effectiveEnabled(settings.promptConfig,'egg')),chat:currentChat(),enabled:settings.enabled&&settings.mode!=='manual',marker:settings.eggProfileEnabled ? settings.promptConfig?.params?.eggMarker : '',existing:new Set(ctx().chat.flatMap((m,i)=>blocks(m).map(b=>`${i}:${identity(m,b)}`)))};
     });
-    on(c.eventTypes.GENERATION_ENDED,()=>{const same=generationChat===currentChat();streamActive=false;generationChat=null;renderAll();bindingCapture=null;if(same)autoLatest();});
-    if(c.eventTypes.GENERATION_STOPPED)on(c.eventTypes.GENERATION_STOPPED,()=>{const same=generationChat===currentChat();streamActive=false;generationChat=null;captureBindingTags();bindingCapture=null;scheduleRender(false);if(same&&settings.eggProfileEnabled)void autoLatest();});
-    on(c.eventTypes.STREAM_TOKEN_RECEIVED,()=>{if(generationChat===currentChat())streamActive=true;setTimeout(()=>guard(()=>{scanStream();renderAll();})(),0);});
-    for(const event of ['SECRET_WRITTEN','SECRET_DELETED','SECRET_ROTATED'])if(c.eventTypes[event])on(c.eventTypes[event],key=>{if(key===hostSecrets.SECRET_KEYS.NOVEL||key===customSecretSlot){settings[key===customSecretSlot?'customKeyHash':'keyHash']='';save();settingsHost?.dispatchEvent(new Event('ika-key-changed'));}});
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme,{signal});
-    if(settings.enabled&&!settings.installed)await installDefaults();indexChatImages();renderAll();autoLatest();
+    on(c.eventTypes.GENERATION_ENDED,()=>{const same=gen.endStream();renderAll();gen.bindingCapture=null;if(same)void autoLatest().catch(generationError);});
+    if(c.eventTypes.GENERATION_STOPPED)on(c.eventTypes.GENERATION_STOPPED,()=>{const same=gen.endStream();captureBindingTags();gen.bindingCapture=null;scheduleRender(false);if(same&&settings.eggProfileEnabled)void autoLatest().catch(generationError);});
+    on(c.eventTypes.STREAM_TOKEN_RECEIVED,()=>{
+        if(gen.chat===currentChat())gen.streamActive=true;
+        if(!gen.streamTimer)gen.streamTimer=setTimeout(()=>{gen.streamTimer=null;guard(()=>{scanStream();renderAll();})();},80);
+    });
+    for(const event of ['SECRET_WRITTEN','SECRET_DELETED','SECRET_ROTATED'])if(c.eventTypes[event])on(c.eventTypes[event],key=>{
+        if(event==='SECRET_WRITTEN'&&writingSecret>0)return;
+        if(key===hostSecrets.SECRET_KEYS.NOVEL||key===customSecretSlot){settings[key===customSecretSlot?'customKeyHash':'keyHash']='';overviewSummaries.generation.invalidate();save();settingsHost?.dispatchEvent(new Event('ika-key-changed'));}
+    });
+    if(settings.enabled&&!settings.installed)await installDefaults();indexChatImages();await guard(flushPendingWritebacks)();renderAll();await autoLatest().catch(generationError);
 
 
 

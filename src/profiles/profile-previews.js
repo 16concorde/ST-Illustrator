@@ -71,7 +71,7 @@ export function createProfilePreviews({profiles,library,prompt=()=>SAMPLE_PROMPT
         state(profile){const job=jobs.get(profile.id);let fresh=null;try{fresh=freshness(profile,sampleSignature(profile,library(),prompt()));}catch{fresh=false;}
             return {url:profile.preview?.url,busy:!!job?.busy,needsSave:!!job?.unsaved,status:job?.busy?job.status:job?.unsaved?'保存未确认':job?.error?'生成失败':profile.preview?.url?(fresh===false?'待更新':''):''};},
         refresh(profile,{ifChanged=false,scope}={}){
-            let signature,request;try{signature=sampleSignature(profile,library(),prompt());request=sampleRequest(profile,library(),prompt());}catch(error){onError(error);return Promise.resolve();}
+            let signature,request;try{request=sampleRequest(profile,library(),prompt());signature=requestSignature(request);}catch(error){onError(error);return Promise.resolve();}
             const existing=jobs.get(profile.id);
             if(ifChanged&&existing?.unsaved&&profile.preview?.url){
                 if(existing.busy)return existing.promise;

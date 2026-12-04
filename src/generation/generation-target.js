@@ -1,6 +1,7 @@
 import {maskReasoning} from '../core/core.js';
 
-const targetTag=Symbol('target tag');
+// Tab cannot appear in \S prose tokens or ' ' + block.raw, and stays JSON/structuredClone safe.
+const targetTag='\t';
 
 function appendProse(tokens,text){
     for(const token of text.match(/\S/gu)??[])tokens.push(token);

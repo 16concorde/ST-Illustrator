@@ -2,7 +2,7 @@ import {isRoleFolder} from './role-folders.js';
 import {validateFolder,imageDay} from '../core/core.js';
 
 export function archiveContext(context){
-    const group=context.groupId!==undefined&&context.groupId!==null&&String(context.groupId)!=='';
+    const group=context.groupId!=null&&String(context.groupId)!=='';
     const character=context.characters?.[context.characterId],selectedGroup=context.groups?.find(item=>String(item.id)===String(context.groupId));
     return {cardId:group?'group:'+context.groupId:character?.avatar?'card:'+character.avatar:'',cardName:group?selectedGroup?.name||'群聊':character?.name||'',chatId:String(context.getCurrentChatId?.()??'')};
 }

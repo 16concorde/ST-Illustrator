@@ -11,7 +11,7 @@ const rotate=(x,n)=>(x>>>n)|(x<<(32-n));
 export async function sha256(text,cryptoImpl=globalThis.crypto){
     const input=text instanceof Uint8Array?text:new TextEncoder().encode(text);
     if(cryptoImpl?.subtle){const hash=await cryptoImpl.subtle.digest('SHA-256',input);return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');}
-    return sha256Sync(text);
+    return sha256Sync(input);
 }
 export function sha256Sync(text){
     const input=text instanceof Uint8Array?text:new TextEncoder().encode(text);

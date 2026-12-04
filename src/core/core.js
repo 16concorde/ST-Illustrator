@@ -2,9 +2,9 @@ import {parseImageLayout,resolveImageDimensions,imageOrientations} from '../prom
 import {resolveBindingPrompt} from '../prompts/character-binding-prompt.js';
 import {applyNovelAIPresets,resolvePresetId} from '../novelai/novelai-presets.js';
 import {parseNAICharacterSegments,scanNAIPipes} from '../prompts/multi-character.js';
+import {supportsVarietyBoost,supportsGuidanceRescale} from './novelai-models.js';
+export {supportsVarietyBoost,supportsGuidanceRescale};
 export const defaults = {name:'默认',positive:'best quality, masterpiece',positiveSuffix:'',negative:'lowres, bad anatomy, text, watermark',qualityPreset:'standard',ucPreset:'heavy',model:'nai-diffusion-4-5-full',sampler:'k_euler_ancestral',scheduler:'karras',width:512,height:512,steps:20,scale:5,guidanceRescale:0,imageSizeMode:'fixed',imageOrientationFallback:'portrait',seed:-1,varietyBoost:false,vibeMode:'multiple',vibeEnabled:false};
-export function supportsVarietyBoost(model){return ['nai-diffusion-3','nai-diffusion-furry-3','nai-diffusion-4-full','nai-diffusion-4-curated-preview','nai-diffusion-4-5-full','nai-diffusion-4-5-curated'].includes(model);}
-export function supportsGuidanceRescale(model){return ['nai-diffusion-3','nai-diffusion-furry-3','nai-diffusion-4-full','nai-diffusion-4-curated-preview','nai-diffusion-4-5-full','nai-diffusion-4-5-curated'].includes(model);}
 export function effectiveGuidanceRescale(model,value=0){if(!['number','string'].includes(typeof value)||typeof value==='string'&&!value.trim()||!Number.isFinite(+value)||+value<0||+value>1)throw Error('Guidance Rescale 须为 0～1');return supportsGuidanceRescale(model)?+value:0;}
 export function varietyBoostSigma(request){
     if(request.variety_boost!==true||!supportsVarietyBoost(request.model))return null;
@@ -55,6 +55,14 @@ export function parseBlocks(text, pattern = delimiterPattern('image###','###')) 
     const regex = new RegExp(pattern, 'gi');
     return [...String(text).matchAll(regex)].filter(m => m[1]?.trim()).map((m, index) => ({index, raw:m[0], prompt:m[1].trim(), start:m.index}));
 }
+export function stripMarkdownFormatting(value){
+    return String(value)
+        .replace(/!\[([^\]]*)\]\([^)]*\)/g,'$1')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')
+        .replace(/<!--[\s\S]*?-->/g,'')
+        .replace(/<\/?[A-Za-z][^>]*>/g,'')
+        .replace(/`{1,3}|\*{2}|_{2}|~~/g,'');
+}
 // Markdown may split lines into paragraphs, or consume a hash-only closing line.
 // Keep offsets into the rendered text so a DOM Range replaces the original spot.
 export function renderedBlockRange(text,raw,startTag,endTag){
@@ -62,14 +70,8 @@ export function renderedBlockRange(text,raw,startTag,endTag){
     const exact=text.indexOf(raw);if(exact>=0){if(xml&&text.indexOf(raw,exact+1)>=0)return null;return {start:exact,end:exact+raw.length};}
     const offsets=[];let compact='';
     for(let i=0;i<text.length;i++)if(!/\s/.test(text[i])){compact+=text[i];offsets.push(i);}
-    const stripMarkdown=value=>String(value)
-        .replace(/!\[([^\]]*)\]\([^)]*\)/g,'$1')
-        .replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')
-        .replace(/<!--[\s\S]*?-->/g,'')
-        .replace(/<\/?[A-Za-z][^>]*>/g,'')
-        .replace(/`{1,3}|\*{2}|_{2}|~~/g,'');
     const find=value=>{
-        const candidates=[String(value),stripMarkdown(value)];
+        const candidates=[String(value),stripMarkdownFormatting(value)];
         for(const candidate of candidates){
             const needle=candidate.replace(/\s/g,'');if(!needle)continue;
             const at=compact.indexOf(needle);if(at>=0&&xml&&compact.indexOf(needle,at+1)>=0)return null;if(at>=0)return {start:offsets[at],end:offsets[at+needle.length-1]+1};
@@ -138,6 +140,37 @@ export function pageItems(items,page=0,size=24){
     const pages=Math.max(1,Math.ceil(items.length/size)),current=Math.max(0,Math.min(pages-1,page));
     return {items:items.slice(current*size,(current+1)*size),page:current,pages,total:items.length};
 }
+export function pageGalleryItems(items,page=0,columns=4){
+    const cols=Math.max(1,Math.floor(Number(columns)||4));
+    if(!items.length)return {items:[],page:0,pages:1,total:0};
+    const target=Math.max(24,Math.ceil(24/cols)*cols);
+    const minPage=Math.max(cols,target-cols);
+    const maxPage=target+cols;
+    const ranges=[];
+    let cursor=0;
+    while(cursor<items.length){
+        let pos=cursor;
+        while(pos<items.length){
+            const day=items[pos].day;
+            let dayEnd=pos+1;
+            while(dayEnd<items.length&&items[dayEnd].day===day)dayEnd++;
+            const dayCount=dayEnd-pos,taken=pos-cursor;
+            if(taken+dayCount<=target){pos=dayEnd;continue;}
+            if(taken+dayCount<=maxPage&&dayCount<=cols){pos=dayEnd;break;}
+            if(taken>=minPage)break;
+            const want=Math.max(cols,Math.round((target-taken)/cols)*cols);
+            const take=taken+dayCount<=maxPage&&dayCount-want<=Math.floor(cols/2)?dayCount:Math.min(dayCount,want);
+            pos+=Math.max(1,take);
+            break;
+        }
+        if(pos===cursor)pos=Math.min(items.length,cursor+target);
+        ranges.push([cursor,pos]);
+        cursor=pos;
+    }
+    const pages=Math.max(1,ranges.length),current=Math.max(0,Math.min(pages-1,page));
+    const [start,end]=ranges[current];
+    return {items:items.slice(start,end),page:current,pages,total:items.length};
+}
 export function parseBodyBlocks(text,pattern,format={}){
     const original=String(text??'');
     return visibleBodyBlocks(original,maskReasoning(original,format),pattern);
@@ -156,7 +189,7 @@ export function delimiterPattern(start,end) {
     return `${escape(start)}((?:(?!${escape(start)})[\\s\\S])*?)${escape(end)}`;
 }
 export function buildRequest(profile, prompt, bindings=[],options={}) {
-    const parsed=parseImageLayout(prompt),layout=options.layout??parsed;if(parsed.metadataStatus==='blocked')throw Error(parsed.error);prompt=parsed.cleanPrompt;if(!prompt.trim())throw Error('图片 Tag 正文不能为空');
+    const parsed=parseImageLayout(prompt),layout=options.layout??parsed;if(layout.metadataStatus==='blocked')throw Error(layout.error);prompt=parsed.cleanPrompt;if(!prompt.trim())throw Error('图片 Tag 正文不能为空');
     const source=normalizeProfile(profile),composition=resolveImageDimensions(source,{...options,layout}),p={...source,width:composition.width,height:composition.height};
     for (const key of ['width','height']) if (!Number.isInteger(+p[key]) || +p[key]<64 || +p[key]>2048 || +p[key]%64) throw new Error('宽高须为 64～2048 的 64 倍数');
     if (+p.width * +p.height > 2097152) throw new Error('画布总像素不能超过 2097152');

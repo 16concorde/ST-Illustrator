@@ -70,26 +70,9 @@ https://miao-image-queue.<你的子域名>.workers.dev
 https://miao-image-queue.<你的子域名>.workers.dev/ping
 ```
 
-当前仓库的 Cloudflare 服务正常时应返回类似内容：
+正常时应返回包含 `"ready": true`、无 `"maintenance": true` 且带有 `capabilities` 列表的 JSON 响应。如果出现欢迎页、HTML、登录页或报错，请先检查部署的代码与地址。
 
-```json
-{
-  "ready": true,
-  "version": "0.7.0",
-  "capabilities": [
-    "two-phase-generation-v1",
-    "bounded-uncertain-v1",
-    "shared-nai-cooldown-v1",
-    "in-place-retry-v1"
-  ],
-  "runtime": "cloudflare",
-  "relay": 1
-}
-```
-
-确认 `ready` 为 `true`，没有 `maintenance: true`，并包含上面的四项 `capabilities`。版本号未来可能变化，**不能只看版本号判断是否兼容**。如果只出现欢迎页、HTML、登录页或旧版响应，请先检查部署的代码与地址。
-
-打开 `/ping` 或检查队列连接不会调用生图接口，也不会消耗生图额度；它只能验证队列服务，不能证明 NovelAI 或自定义生图接口可用。
+打开 `/ping` 或在插件内点「测试连接」不会调用生图接口，也不会消耗生图额度；它只能验证队列服务本身可用。
 
 ## 在插件中填写地址
 
@@ -130,7 +113,7 @@ npx wrangler deploy --config wrangler.jsonc
 
 如果你修改过配置，请先核对并保留自己的 Worker 名称与绑定；若 Git 提示冲突，先处理冲突，不要直接覆盖配置。更新后重新检查 `/ping`。当新版插件要求新的队列能力时，应先更新队列服务，再更新插件。
 
-普通更新不需要清空状态。若需要回退到不兼容的旧服务版本，应先在部署配置中设置 `QUEUE_MAINTENANCE=true` 并部署，暂停新任务，等在途任务与保护状态全部结束后再回退。`/ping` 不提供全量排空状态，等待几秒或看到 `ready: true` 都不能证明已经排空；不确定时请联系维护者，不要删除状态或重建服务强行放行。维护结束后移除该变量或设为 `false`，重新部署。
+普通更新不需要清空状态。如需维护或回退版本，可先设置环境变量 `QUEUE_MAINTENANCE=true` 并重新部署以暂停新任务，待在途任务结束后再操作，维护完成后关闭该变量并重新部署。
 
 ## 常见问题
 

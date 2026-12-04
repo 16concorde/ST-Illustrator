@@ -57,17 +57,25 @@ export function createQueueTransport({getHeaders=()=>({'Content-Type':'applicati
                 routes.delete(root);return result;
             }
         }
-        try{const result=await queueJSON(url,options,{fetchImpl,timeoutMs:allowRelay()?Math.min(5000,Math.max(1,budget/3)):budget});if(op==='ping'&&result.ready!==true)throw invalidResponse('队列未返回就绪状态，请检查地址',result);return result;}
-        catch(error){
+        try{
+            const result=await queueJSON(url,options,{fetchImpl,timeoutMs:allowRelay()?Math.min(5000,Math.max(1,budget/3)):budget});
+            if(op==='ping'&&result.ready!==true)throw invalidResponse('队列未返回就绪状态，请检查地址',result);
+            if(route?.failedAt!==undefined)routes.delete(root);
+            return result;
+        }catch(error){
             if(!allowRelay()||!['TypeError','TimeoutError','AbortError'].includes(error.name)&&error.code!=='invalid-queue-response')throw error;
-            if(route?.failedAt!==undefined&&now()-route.failedAt<60000)throw route.error;
+            if(route?.failedAt!==undefined&&now()-route.failedAt<60000)throw Object.assign(stageError('queue',Error(route.error.message)),{operation:op});
             let ping;
             try{ping=await visit(root+'/ping',Math.min(5000,Math.max(1,remaining()/2)));}
             catch(relay){const failed=queueConnectionError(op,error,relay);routes.set(root,{failedAt:now(),error:failed});throw failed;}
             if(ping.ready!==true||ping.relay!==1){const failed=queueConnectionError(op,error,invalidResponse('当前云端尚未支持转接，请联系管理员更新队列服务。',ping));routes.set(root,{failedAt:now(),error:failed});throw failed;}
             routes.set(root,{relay:true});
             if(op==='ping')return ping;
-            try{return await throughServer(root,op,options.body,remaining());}catch(relay){const summary=queueConnectionError(op,error,relay);relay.message=summary.message;throw relay;}
+            try{return await throughServer(root,op,options.body,remaining());}
+            catch(relay){
+                if(!['TypeError','TimeoutError','AbortError'].includes(relay.name)&&relay.code!=='invalid-queue-response')throw relay;
+                const summary=queueConnectionError(op,error,relay);relay.message=summary.message;throw relay;
+            }
         }
     };
 }

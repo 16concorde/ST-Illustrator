@@ -1,31 +1,40 @@
+import {createThumbnailCache} from './thumbnail-cache.js';
 import {randomId} from '../platform/browser-crypto.js';
 import {prepareStoredImage} from './image-storage-format.js';
 import {localImagePath} from './image-thumbnails.js';
 import {imageDay} from '../core/core.js';
 export const browserRef=value=>/^(?:ika|miao)-local:\/\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 export function canonicalImageRef(url,base){return browserRef(url)?url:localImagePath(url,base);}
-export function createImageStorage({folder,browser,userId,activeUser,warn=()=>{}}){
-    function check(){if(activeUser()!==userId)throw Error('酒馆账户已切换，请刷新页面');}
+export function createImageStorage({folder,browser,userId,activeUser,scopeCurrent=()=>true,warn=()=>{}}){
+    function check(){if(activeUser()!==userId||!scopeCurrent())throw Error('图片储存范围已切换，请刷新页面');}
     function adapter(ref){check();if(browserRef(ref))return browser;localImagePath(ref);return folder;}
     const pref='ika-image-location:'+userId;
+    const thumbListeners=new Set();
+    const thumbnailCache=createThumbnailCache({adapter,canonical:ref=>canonicalImageRef(ref),check,folder,browser,userId,onInvalidate:key=>{for(const fn of thumbListeners)fn(key);}});
     return {
+        thumbnailCache,
+        canonicalRef(ref){return canonicalImageRef(ref);},
+        onThumbnailInvalidate(listener){thumbListeners.add(listener);return ()=>thumbListeners.delete(listener);},
         location(){try{return (localStorage.getItem(pref)??localStorage.getItem('meow-image-location:'+userId))==='browser'?'browser':'folder';}catch{return 'folder';}},
         async setLocation(value){check();if(value==='browser'){await browser.list();await navigator.storage?.persist?.().catch(()=>false);}localStorage.setItem(pref,value);},
         async usage(){check();const items=await browser.list(),estimate=await navigator.storage?.estimate?.();return {count:items.length,size:items.reduce((sum,i)=>sum+i.size,0),quota:estimate?.quota};},
         async save(data,{location,format,folder:directory,archive},name,record={},upload=false){
             check();
-            const {blob,ext,thumbnail,metadata}=await prepareStoredImage(data,{name,format,record,archive,upload});
-            const item={url:'ika-local://'+randomId(),name:name+'.'+ext,folder:directory,...archive,archive,userId,created:Date.now(),mimeType:blob.type,size:blob.size+thumbnail.size+new Blob([JSON.stringify(metadata)]).size,kind:record.kind||'chat',source:location};
+            const {blob,ext,metadata}=await prepareStoredImage(data,{name,format,record,archive,upload});
+            const item={url:'ika-local://'+randomId(),name:name+'.'+ext,folder:directory,...archive,archive,userId,created:Date.now(),mimeType:blob.type,size:blob.size+new Blob([JSON.stringify(metadata)]).size,kind:record.kind||'chat',source:location};
             item.day=imageDay(item.name);check();
-            return (location==='browser'?browser:folder).save(item,blob,thumbnail,metadata);
+            const ref=await (location==='browser'?browser:folder).save(item,blob,metadata);
+            try{thumbnailCache.ensure(ref,{source:blob}).catch(()=>{});}catch{/* The scope may already have expired. */}
+            return ref;
         },
         async getBlob(ref){return adapter(ref).getBlob(ref);},
         async getMetadata(ref){return adapter(ref).getMetadata(ref);},
-        async remove(ref){return adapter(ref).remove(ref);},
+        async remove(ref){return thumbnailCache.remove(ref);},
         async getDisplayURL(ref,small=false){
             const store=adapter(ref);
-            if(store===browser)return URL.createObjectURL(await store.getBlob(ref,small));
-            return small?store.thumbnail(ref):ref;
+            if(small)return URL.createObjectURL(await thumbnailCache.ensure(ref));
+            if(store===browser)return URL.createObjectURL(await store.getBlob(ref));
+            return ref;
         },
         async info(ref){const store=adapter(ref);return store===browser?store.info(ref):null;},
         async list(directory,source='all'){

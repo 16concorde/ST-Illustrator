@@ -28,9 +28,9 @@ export function createSettingsSaveCoordinator({saveNow,source,event,timeoutMs=30
     let tail=Promise.resolve(),revision=0,disposed=false,listening=false;
     const transactions=new Set();
     const listen=()=>{if(event&&!listening){source.on(event,wake);listening=true;}};
-    const unlisten=()=>{if(!transactions.size&&listening){source.removeListener(event,wake);listening=false;}};
+    const unlisten=()=>{if(!transactions.size&&listening){source?.removeListener?.(event,wake);listening=false;}};
     const valid=tx=>!disposed&&transactions.has(tx)&&isCurrent()&&tx.isCurrent();
-    const remove=tx=>{clearTimer(tx.timer);clearTimer(tx.checkTimer);transactions.delete(tx);unlisten();};
+    const remove=tx=>{clearTimer(tx.timer);clearTimer(tx.checkTimer);clearTimer(tx.lateTimer);transactions.delete(tx);unlisten();};
     const cancel=(tx,status)=>{remove(tx);tx.status=status;tx.reject(new SaveCancelledError(status));};
     const check=async tx=>{
         if(!valid(tx)){if(transactions.has(tx))cancel(tx,'cancelled');return;}
@@ -63,8 +63,14 @@ export function createSettingsSaveCoordinator({saveNow,source,event,timeoutMs=30
         transactions.add(tx);listen();
         tx.timer=setTimer(()=>{
             if(!valid(tx)){cancel(tx,'cancelled');return;}
+            if(!tx.started){
+                // Never execute prepare()/saveNow() after the caller already timed out.
+                remove(tx);tx.status='unconfirmed';tx.reject(new SaveUnconfirmedError());
+                return;
+            }
             tx.status='unconfirmed';tx.reject(new SaveUnconfirmedError());void check(tx);
-            // The global subscription retains ownership for a late readback until superseded/disposed.
+            // Bound late-readback ownership so unconfirmed writes cannot leak listeners forever.
+            tx.lateTimer=setTimer(()=>{if(transactions.has(tx))remove(tx);},Math.max(timeoutMs*4,120000));
         },timeoutMs);
         const run=async()=>{
             if(!valid(tx)){if(transactions.has(tx))cancel(tx,'cancelled');return;}

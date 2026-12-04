@@ -1,5 +1,7 @@
 import {setThemeSize} from './theme-names.js';
 import {bindButtonPress} from './button-press.js';
+import {pushBackHandler} from './back-stack.js';
+import {trapFocusTab} from './focus-trap.js';
 const activeViewers=new WeakMap();
 
 // TT content viewers use a page layer, avoiding the host's native modal lifecycle.
@@ -34,39 +36,35 @@ export function showPagePopup(content,{parent,uiTheme,onOpen,onClosing,fillParen
     const fit=()=>{if(nested)return;for(const [name,value] of Object.entries({left:viewport?.offsetLeft||0,top:viewport?.offsetTop||0,width:viewport?.width||win.innerWidth,height:viewport?.height||win.innerHeight}))setThemeSize(layer,'page-'+name,value+'px');};
     fit();viewport?.addEventListener('resize',fit);viewport?.addEventListener('scroll',fit);win.addEventListener('resize',fit);
     return new Promise((resolve,reject)=>{
-        let done=false,closing=false;
+        let done=false,closing=false,popBack=()=>{};
         const requestClose=()=>{if(done||closing)return;if(typeof onClosing!=='function'){finish();return;}closing=true;return Promise.resolve(onClosing()).then(allowed=>{if(allowed!==false)finish();}).finally(()=>{closing=false;});};
+        const safeClose=()=>{void requestClose()?.catch(()=>{});};
         // Hardware back closes this viewer first; leave the host bridge intact afterward.
-        const previousBack=win.__TAURITAVERN_HANDLE_BACK__;
-        const back=()=>{if(!done&&layer.isConnected){if(card.querySelector('.ika-confirmation-layer'))card.dispatchEvent(new win.Event('cancel',{cancelable:true}));else if(!settings||!content.querySelector('.ika-character-bindings')?.back?.())requestClose();return true;}return previousBack?.();};
+        const back=()=>{if(done||!layer.isConnected)return false;if(card.querySelector('.ika-confirmation-layer'))card.dispatchEvent(new win.Event('cancel',{cancelable:true}));else if(!settings||!content.querySelector('.ika-character-bindings')?.back?.())safeClose();return true;};
         const finish=error=>{
             if(done)return;done=true;observer.disconnect();doc.removeEventListener('keydown',key,true);parent?.removeEventListener('close',parentClosed);
             card.dispatchEvent(new win.Event('close'));
             activeViewers.delete(scope);
             viewport?.removeEventListener('resize',fit);viewport?.removeEventListener('scroll',fit);win.removeEventListener('resize',fit);
-            if(win.__TAURITAVERN_HANDLE_BACK__===back)win.__TAURITAVERN_HANDLE_BACK__=previousBack;
+            popBack();
             const toasts=card.querySelector('#toast-container');if(toasts)doc.body.append(toasts);
             layer.removeEventListener('pointerdown',backdropStart);layer.removeEventListener('pointerup',backdropEnd);layer.remove();for(const [element,value] of visibility)element.style.visibility=value;for(const [element,value] of inert)element.inert=value;if(!nested)doc.body.style.overflow=overflow;
             if(previous?.isConnected&&!previous.closest('[inert]'))previous.focus({preventScroll:true});
             if(error)reject(error);else resolve(1);
         };
         const parentClosed=()=>finish();
-        let backdropDown=false;const backdropStart=event=>{backdropDown=event.target===layer;},backdropEnd=event=>{const close=backdropDown&&event.target===layer;backdropDown=false;if(close&&!card.querySelector('.ika-prompt-editor,.ika-confirmation-layer,.ika-binding-confirm')&&!activeViewers.has(card))void requestClose();};layer.addEventListener('pointerdown',backdropStart);layer.addEventListener('pointerup',backdropEnd);
+        let backdropDown=false;const backdropStart=event=>{backdropDown=event.target===layer;},backdropEnd=event=>{const close=backdropDown&&event.target===layer;backdropDown=false;if(close&&!card.querySelector('.ika-prompt-editor,.ika-confirmation-layer,.ika-binding-confirm')&&!activeViewers.has(card))safeClose();};layer.addEventListener('pointerdown',backdropStart);layer.addEventListener('pointerup',backdropEnd);
         const key=event=>{
             if(card.dataset.panelPage)return;
             if(activeViewers.has(card))return;
-            if(card.querySelector('.ika-confirmation-layer'))return;
-            if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();if(!settings||!content.querySelector('.ika-character-bindings')?.back?.())void requestClose();}
-            else if(event.key==='Tab'){
-                const items=[...card.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),textarea:not(:disabled),[tabindex="0"]')].filter(element=>!element.closest('[hidden]')&&element.getClientRects().length);
-                const first=items[0],last=items.at(-1);
-                if(!items.length||event.shiftKey&&(doc.activeElement===first||doc.activeElement===card)||!event.shiftKey&&doc.activeElement===last){event.preventDefault();(event.shiftKey?last:first)?.focus();}
-            }
+            if(card.querySelector('.ika-prompt-editor,.ika-confirmation-layer,.ika-binding-confirm'))return;
+            if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();if(!settings||!content.querySelector('.ika-character-bindings')?.back?.())safeClose();}
+            else trapFocusTab(event,card,{doc,boundary:card});
         };
         const observer=new win.MutationObserver(()=>{if(!layer.isConnected)finish();});observer.observe(doc.body,{childList:true,subtree:true});
         activeViewers.set(scope,()=>finish());
-        win.__TAURITAVERN_HANDLE_BACK__=back;
-        doc.addEventListener('keydown',key,true);parent?.addEventListener('close',parentClosed);bindButtonPress(close,()=>requestClose());
+        popBack=pushBackHandler(win,back);
+        doc.addEventListener('keydown',key,true);parent?.addEventListener('close',parentClosed);bindButtonPress(close,safeClose);
         try{onOpen?.({dlg:card,completeAffirmative:()=>requestClose()});(settings?content.querySelector('.ika-drawer-close'):content.querySelector('[data-initial-focus]')||close)?.focus({preventScroll:true});}catch(error){finish(error);}
     });
 }

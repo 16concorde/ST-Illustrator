@@ -11,7 +11,7 @@ export function createCharacterBindingHost({context,persona,account=()=>'',tt=()
     const scope=()=>JSON.stringify([globalThis.location?.origin||'host',account(),tt()?.dataRootId??null]);
     async function post(path,body){const response=await hostFetch('/api/'+path,{method:'POST',headers:context().getRequestHeaders(),body:JSON.stringify(body)},{fetchImpl});if(!response.ok)throw Error(`宿主读取失败（HTTP ${response.status}）`);return response;}
     const api={
-        context,persona,scope,post,tt,canPersistDrafts:()=>typeof account()==='string'&&!!account()&&(!tt()||typeof tt().dataRootId==='string'),busy:()=>busy()||Boolean(context().streamingProcessor&&!context().streamingProcessor.isFinished),
+        context,persona,scope,post,tt,canPersistDrafts:()=>{const user=account();return typeof user==='string'&&Boolean(user)&&(!tt()||typeof tt().dataRootId==='string');},busy:()=>busy()||Boolean(context().streamingProcessor&&!context().streamingProcessor.isFinished),
         capabilities(){return {directedMetadata:typeof tt()?.api?.chat?.open==='function',extensionStore:!!tt()?.api?.extension?.store,thumbnail:!!(tt()?.assets?.thumbnailUrl||context().getThumbnailUrl),openChat:typeof context().openCharacterChat==='function'&&typeof context().selectCharacterById==='function'};},
         async list(type){
             const c=context();if(type==='card'){if(!Array.isArray(c.characters))throw Error('宿主角色列表尚未就绪，请刷新后重试');return c.characters.filter(x=>x?.avatar).map(x=>projectBindingOwner('card',x));}
@@ -34,7 +34,7 @@ export function createCharacterBindingHost({context,persona,account=()=>'',tt=()
         subscribe(fn,{first=false}={}){listeners.add(fn);priorities.set(fn,first?0:1);return ()=>{listeners.delete(fn);priorities.delete(fn);};},
         async emit(change){epoch++;for(const fn of [...listeners].sort((a,b)=>priorities.get(a)-priorities.get(b)))await fn(change);},
         epoch:()=>epoch,
-        bind(){if(subscriptions.length)return;const c=context();for(const name of ['CHARACTER_RENAMED','CHARACTER_DUPLICATED','CHARACTER_EDITED','CHARACTER_DELETED','PERSONA_CREATED','PERSONA_UPDATED','PERSONA_RENAMED','PERSONA_DELETED','PERSONA_CHANGED','CHAT_CREATED','CHAT_RENAMED','CHAT_DELETED','CHAT_CHANGED','CHAT_LOADED']){
+        bind(){if(subscriptions.length)return;const c=context();for(const name of ['CHARACTER_CREATED','CHARACTER_IMPORTED','CHARACTER_RENAMED','CHARACTER_DUPLICATED','CHARACTER_EDITED','CHARACTER_DELETED','PERSONA_CREATED','PERSONA_UPDATED','PERSONA_RENAMED','PERSONA_DELETED','PERSONA_CHANGED','CHAT_CREATED','CHAT_RENAMED','CHAT_DELETED','CHAT_CHANGED','CHAT_LOADED']){
             const event=c.eventTypes?.[name];if(!event)continue;const handler=(...args)=>{
                 let change={name,args};
                 if(name==='CHAT_RENAMED')Object.assign(change,{type:'card',locator:args[0]?.avatarId,oldChatFile:args[0]?.oldFileName?.replace(/\.jsonl$/,''),chatFile:args[0]?.newFileName?.replace(/\.jsonl$/,'')});

@@ -4,9 +4,11 @@ import {runWithQueue} from '../queue/cloud-queue.js';
 import {connectionSnapshot} from '../novelai/nai-connection.js';
 
 export function migrateGenerationMode(settings){
-    const mode=settings.enabled===false?'manual':settings.mode??(settings.stream?'stream':'manual');
-    const changed=settings.mode!==mode||settings.enabled!==true;
-    settings.mode=mode;settings.enabled=true;
+    const hasMode=typeof settings.mode==='string';
+    const mode=settings.mode??(settings.enabled===false?'manual':settings.stream?'stream':'manual');
+    const enabled=hasMode?settings.enabled!==false:true;
+    const changed=settings.mode!==mode||settings.enabled!==enabled;
+    settings.mode=mode;settings.enabled=enabled;
     return changed;
 }
 export function migrateGenerationOptions(settings,{newInstallation=false}={}){

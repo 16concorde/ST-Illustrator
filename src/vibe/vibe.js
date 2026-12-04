@@ -1,6 +1,7 @@
 import {vibeImageData} from './vibe-image.js';
+import {vibeModelKeys} from '../core/novelai-models.js';
 // File schema and model encoding keys follow the official NovelAI image client.
-export const vibeModelKeys={'nai-diffusion-4-5-full':'v4-5full','nai-diffusion-4-5-curated':'v4-5curated','nai-diffusion-4-full':'v4full','nai-diffusion-4-curated-preview':'v4curated'};
+export {vibeModelKeys};
 export const profileVibeEnabled=profile=>profile.vibeEnabled!==false&&(!profile.model||!!vibeModelKeys[profile.model]);
 // Resolve once before queueing. Each image keeps its own independent selection.
 export function selectVibes(profile,library=[],random=Math.random){
@@ -34,10 +35,10 @@ export function importVibeData(data,fallbackName='Vibe'){
         return {name:String(source?.name||fallbackName+(sources.length>1?` ${index+1}`:'')).slice(0,100),encodings,image,thumbnail};
     });
 }
-export function validBase64(value){return typeof value==='string'&&value.length>0&&value.length<=16*1024*1024&&/^[A-Za-z0-9+/]+={0,2}$/.test(value);}
+export function validBase64(value){return typeof value==='string'&&value.length>0&&value.length<=16*1024*1024&&value.length%4!==1&&/^[A-Za-z0-9+/]+={0,2}$/.test(value);}
 export function stripImage(value){return vibeImageData(value).raw;}
 export function safeThumbnail(value){try{return vibeImageData(value).url;}catch{return null;}}
-export function vibeSummary(item){return {id:item.id,name:item.name,thumbnail:item.thumbnail,hasImage:!!item.image,previewState:item.thumbnail?'ready':item.previewState||(!item.image?'encoding-only':'unavailable'),variants:Object.entries(item.encodings).flatMap(([model,variants])=>Object.entries(variants).map(([key,v])=>({model,key,information:v.params.information_extracted}))) };}
+export function vibeSummary(item){return {id:item.id,name:item.name,thumbnail:item.thumbnail,hasImage:!!item.image,previewState:item.thumbnail?'ready':item.previewState||(!item.image?'encoding-only':'unavailable'),variants:Object.entries(item.encodings||{}).flatMap(([model,variants])=>Object.entries(variants||{}).map(([key,v])=>({model,key,information:v?.params?.information_extracted}))) };}
 export function resolveVibes(model,bindings,library){
     if(bindings!==undefined&&!Array.isArray(bindings))throw Error('Vibe 列表格式错误');
     if(!bindings?.length)return {};

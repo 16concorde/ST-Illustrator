@@ -11,19 +11,19 @@ export function createBindingChatView({chatSettings,management,route,draft,confi
         }
         if(error.saveState==='conflict'&&draft.globalOperation){const op=draft.globalOperation;action(feedback,'读取对象当前版本并保留全局开关意图',async()=>{const latest=await management.open(op.entry.target,{fresh:true}),next=structuredClone(latest.archive);for(const binding of next.bindings){const base=op.entry.archive.bindings.find(b=>b.uuid===binding.uuid),desired=op.archive.bindings.find(b=>b.uuid===binding.uuid);if(base&&desired&&base.defaultEnabled!==desired.defaultEnabled&&binding.defaultEnabled!==desired.defaultEnabled){binding.defaultEnabled=desired.defaultEnabled;binding.revision++;}}op.entry=latest;op.archive=next;dirty();paint();},fail);}
         onError(error);onState();}
-    async function load(){const token=++epoch;try{
+    async function load(){clearTimeout(timer);const token=++epoch;try{
         if(route.page==='chats'){
             const list=await chatSettings.list(route.target);if(!active()||token!==epoch)return;root.replaceChildren(n('h3',route.target.name+'／选择聊天'));const input=n('input'),toolbar=n('div',undefined,'ika-binding-search'),rows=bindingViewport('聊天列表'),pages=n('div',undefined,'ika-binding-pages');input.type='search';input.placeholder='搜索聊天名称';input.setAttribute('aria-label','搜索聊天名称');input.value=route.query||'';toolbar.append(input);icon(toolbar,'刷新列表','rotate-right',load,fail);root.append(toolbar,status,rows,pages);let composing=false;
             function paint(){if(!active())return;route.query=input.value;const matches=list.filter(c=>c.name.normalize('NFKC').toLowerCase().includes(input.value.normalize('NFKC').trim().toLowerCase()));route.cursor=Math.min(route.cursor||0,Math.max(0,Math.ceil(matches.length/SIZE)-1));rows.replaceChildren();pages.replaceChildren();status.textContent=list.length?matches.length?`共 ${matches.length} 个聊天`:'搜索没有结果':'没有任何聊天';for(const chat of matches.slice(route.cursor*SIZE,(route.cursor+1)*SIZE)){const row=action(rows,chat.name+(chatSettings.isCurrent(chat)?'（酒馆当前打开）':''),()=>{route.scroll=rows.scrollTop;route.focus=chat.fileName;onSelectChat(chat);},fail);row.classList.add('ika-chat-row');row.dataset.chatFile=chat.fileName;}action(pages,'上一页',()=>{route.cursor--;route.scroll=0;paint();},fail).disabled=!route.cursor;pages.append(n('span',`${route.cursor+1} / ${Math.max(1,Math.ceil(matches.length/SIZE))}`));action(pages,'下一页',()=>{route.cursor++;route.scroll=0;paint();},fail).disabled=(route.cursor+1)*SIZE>=matches.length;rows.scrollTop=route.scroll||0;if(route.focus){[...rows.children].find(row=>row.dataset.chatFile===route.focus)?.focus({preventScroll:true});route.focus=null;}}
             const schedule=()=>{clearTimeout(timer);if(composing)return;route.cursor=0;route.scroll=0;timer=setTimeout(paint,150);};input.oninput=schedule;input.oncompositionstart=()=>{composing=true;clearTimeout(timer);};input.oncompositionend=()=>{composing=false;schedule();};rows.onscroll=()=>{route.scroll=rows.scrollTop;};paint();return;
         }
         state=await chatSettings.read(route.chatRef,{previewPersona:route.previewPersona});if(!active()||token!==epoch)return;route.chatRef=state.ref;paint();
-    }catch(error){if(active()&&token===epoch){status.textContent='加载失败：'+error.message;onError(error);action(feedback,'重试读取聊天',load,fail);if(!feedback.isConnected)root.append(feedback);}}}
+    }catch(error){if(active()&&token===epoch){status.textContent='加载失败：'+error.message;onError(error);feedback.replaceChildren();action(feedback,'重试读取聊天',load,fail);if(!feedback.isConnected)root.append(feedback);}}}
     function lock(value){root.setAttribute('aria-busy',String(value));for(const el of root.querySelectorAll('button,input[type=checkbox]')){el.dataset.saveBlocked=String((!!draft.failed||!!draft.globalOperation)&&!feedback.contains(el));el.disabled=value||el.dataset.readonly==='true'||el.dataset.saveBlocked==='true';}onState();}
     async function flushPending(){if(pending)await pending;}
     function run(job){if(pending)return pending;lock(true);pending=(async()=>{try{await job();if(active()){
             feedback.replaceChildren();status.textContent=route.chatRef.fileName;
-            for(const row of chatSettings.rows(state)){const input=[...root.querySelectorAll('input[type=checkbox]')].find(el=>el.getAttribute('aria-label')==='聊天启用'+row.shortId);if(input){input.checked=row.enabled;input.setAttribute('aria-checked',String(row.enabled));}}
+            for(const row of chatSettings.rows(state)){const switchKey=bindingSwitchKey(row.owner,row);const input=[...root.querySelectorAll('input[type=checkbox]')].find(el=>el.dataset.switchKey===switchKey||el.getAttribute('aria-label')==='聊天启用'+row.shortId);if(input){input.checked=row.enabled;input.setAttribute('aria-checked',String(row.enabled));}}
         }}finally{pending=null;if(active())lock(false);}})();onState();return pending;}
     async function save(){if(pending)await pending;if(!state)throw Error('聊天尚未加载');
         if(Object.keys(draft.values||{}).length)await run(async()=>{
@@ -49,18 +49,21 @@ export function createBindingChatView({chatSettings,management,route,draft,confi
                 const key=bindingSwitchKey(row.owner,row),line=n('div',undefined,'ika-binding-row'),actions=n('div',undefined,'ika-binding-row-actions');line.append(n('strong',row.shortId+' · '+row.name),actions);
                 const restore=action(actions,'恢复全局',()=>change({[key]:'inherit'}),fail);restore.setAttribute('aria-label','恢复全局 '+row.shortId+' '+row.name);
                 const toggle=bindingSwitch(actions,'聊天启用'+row.shortId,row.enabled,on=>change({[key]:on}),fail);
-                for(const control of [restore,toggle]){control.disabled=!writable||!!draft.failed;control.dataset.readonly=String(!writable||!!draft.failed);}list.append(line);
+                toggle.dataset.switchKey=key;
+                for(const control of [restore,toggle]){control.dataset.readonly=String(!writable);}list.append(line);
             }if(!list.children.length)list.append(n('p','尚无绑定角色','ika-muted'));list.scrollTop=route.chatScroll?.[entry.target.type]||0;
         }
         if(!state.persona){root.append(n('p','尚未确定用户设定；可选择仅用于管理／预览，不会改变酒馆的 persona。'));action(root,'选择预览用户设定',()=>onOwner(null),fail);}
         const footer=n('footer',undefined,'ika-binding-footer'),globals=n('div',undefined,'ika-binding-global-actions');root.append(footer);
-        const restoreAll=action(footer,'全部恢复全局',()=>change(Object.fromEntries(rows.map(row=>[bindingSwitchKey(row.owner,row),'inherit']))),fail);restoreAll.disabled=!writable||!!draft.failed;restoreAll.dataset.readonly=String(!writable||!!draft.failed);footer.append(globals);
+        const restoreAll=action(footer,'全部恢复全局',()=>change(Object.fromEntries(rows.map(row=>[bindingSwitchKey(row.owner,row),'inherit']))),fail);restoreAll.dataset.readonly=String(!writable);footer.append(globals);
         for(const entry of state.entries){const button=action(globals,'将此开关设置至'+entry.target.name+'全局',async()=>{
             await flushPending();if(draft.failed||draft.globalOperation)throw Error('请先查证未确认的保存');if(!await confirmAction(`将更新「${entry.target.name}」的全局默认开关；保留各聊天覆盖。`,'更新全局开关',{confirmLabel:'更新'})||!active())return;
             const latest=state.entries.find(e=>e.target.type===entry.target.type&&e.target.locator===entry.target.locator),next=structuredClone(latest.archive);for(const b of next.bindings){const row=chatSettings.rows(state).find(row=>bindingSwitchKey(row.owner,row)===bindingSwitchKey(next.owner,b));if(row&&row.enabled!==b.defaultEnabled){b.defaultEnabled=row.enabled;b.revision++;}}
             draft.globalOperation={entry:latest,archive:next};dirty();await applyGlobal(draft.globalOperation);
-        },fail);button.disabled=!!draft.failed;button.dataset.readonly=String(!!draft.failed);}
-        if(draft.failed||draft.globalOperation){status.textContent='有未确认的保存，请重试或查证';action(feedback,'重试／查证保存',save,fail);}if(focused)[...root.querySelectorAll('button,input')].find(el=>focused.label?el.getAttribute('aria-label')===focused.label:el.textContent===focused.text)?.focus({preventScroll:true});onState();
+        },fail);button.dataset.readonly='false';}
+        if(draft.failed||draft.globalOperation){status.textContent='有未确认的保存，请重试或查证';action(feedback,'重试／查证保存',save,fail);}
+        lock(!!pending);
+        if(focused)[...root.querySelectorAll('button,input')].find(el=>focused.label?el.getAttribute('aria-label')===focused.label:el.textContent===focused.text)?.focus({preventScroll:true});
     }
     function refreshContext(){if(currentWarning)currentWarning.hidden=!!chatSettings.isCurrent(route.chatRef);}
     void load();return {element:root,refreshContext,save:async()=>{try{await save();}catch(error){fail(error);throw error;}},flushPending,canSave:()=>!!state&&!!draft.dirty,hasPending:()=>!!pending,hasFailure:()=>!!draft.failed||!!draft.globalOperation,dispose(){disposed=true;epoch++;clearTimeout(timer);}};
