@@ -51,11 +51,11 @@
         padding: 0 !important;
     }
 
-    .ika-modal[open].ika-settings-dialog:has([data-section=overview]) {
+    .ika-modal[open].ika-settings-dialog[data-section=overview]:not([data-panel-page]) {
         height: fit-content !important;
     }
 
-    .ika-modal[open].ika-settings-dialog[data-ika-ui-theme^=splatoon]:has(.ika-settings[data-section=overview]) {
+    .ika-modal[open].ika-settings-dialog[data-ika-ui-theme^=splatoon][data-section=overview]:not([data-panel-page]) {
         width: min(440px,calc(var(--ika-panel-width) - 16px)) !important;
     }
 
@@ -1077,11 +1077,12 @@
     padding: 0;
 }
 
-.ika-settings-dialog:has([data-section=overview]) {
+/* The overview stays mounted behind a panel page, which has its own size. */
+.ika-settings-dialog[data-section=overview]:not([data-panel-page]) {
     height: fit-content;
 }
 
-.ika-settings-dialog[data-ika-ui-theme^=splatoon]:has(.ika-settings[data-section=overview]) {
+.ika-settings-dialog[data-ika-ui-theme^=splatoon][data-section=overview]:not([data-panel-page]) {
     width: min(440px,calc(var(--ika-panel-width) - 16px));
 }
 
