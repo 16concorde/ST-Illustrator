@@ -71,7 +71,7 @@ import { callGenericPopup, POPUP_TYPE } from '../../../popup.js';
 import { getScriptsByType, saveScriptsByType, SCRIPT_TYPES } from '../../regex/engine.js';
 import { createSettingsPanel, readPanelManifest } from './src/ui/ui.js';
 import {createDirectClient} from './src/novelai/direct-client.js';
-import {createKeyVault,createAccountKeyVault} from './src/novelai/direct-key.js';
+import {createKeyVault,createAccountKeyVault,IKA_SECRET_LABEL,findDuplicateSecretIds} from './src/novelai/direct-key.js';
 import {migrateConnection,connectionSnapshot,assertConnection,usesDirectGeneration,saveCustomConnection} from './src/novelai/nai-connection.js';
 import {unzipNAIPNG} from './src/novelai/nai-response.js';
 import {appendImageVersion,imageVersions,selectImageVersion,markImageVersionsDeleted} from './src/images/image-history.js';
@@ -137,6 +137,7 @@ settings.storageFormat=(settings.storageFormat??settings.exportFormat)==='jpg'?'
 delete settings.exportFormat;
 settings.queueUrl ||= 'https://miao-image-queue.savlu329.workers.dev';
 settings.keyHash ??= '';
+settings.customSecretId ??= '';
 if(settings.startTag===undefined){
     const legacy=(settings.pattern||'').match(/^(.*?)\(\[\\s\\S\]\*\?\)(.*?)$/);
     settings.startTag=legacy?legacy[1].replace(/\\(.)/g,'$1'):'image###';
@@ -166,7 +167,7 @@ const gen={
     isStreamingCurrent(){return this.streamActive&&this.chat===currentChat();},
 };
 let chatObserver,chatRootObserver,observedChat,imageSaves=0;
-let queue=Promise.resolve(),settingsHost=null,imageToolsEpoch=0,writingSecret=0;
+let queue=Promise.resolve(),settingsHost=null,imageToolsEpoch=0,writingSecret=0,secretQueue=Promise.resolve();
 let settingsPopup=null,floatingDispose=()=>{},lastGestureReroll=0;
 const bindingHost=createCharacterBindingHost({context:ctx,persona:()=>hostPersonas.user_avatar,account:getCurrentUserHandle,writeExtensionField:extensionAPI.writeExtensionField,busy:()=>!!gen.chat||imageSaves>0||bindingHostScript.isChatSaving===true||bindingHostScript.isGenerating?.()===true});
 const characterBindingStorage=createCharacterBindingStorage({getHeaders:()=>ctx().getRequestHeaders(),scope:bindingHost.scope});
@@ -276,19 +277,67 @@ const customSecretSlot='ika_custom_novelai';
 function assertKeyUser(){
     if(getCurrentUserHandle()!==directUser)throw Error('酒馆用户已切换，请刷新页面后重试');
 }
-function connectionVault(slot,scope,hashField){
+function enqueueSecretWork(run){
+    const job=secretQueue.catch(()=>{}).then(run);
+    secretQueue=job;
+    return job;
+}
+async function deleteHostSecret(slot,id){
+    if(!slot||!id)return;
+    const response=await hostFetch('/api/secrets/delete',{method:'POST',headers:ctx().getRequestHeaders(),body:JSON.stringify({key:slot,id})});
+    if(!response.ok)throw Error(`清理旧 Key 失败 HTTP ${response.status}`);
+}
+function connectionVault(slot,scope,hashField,{trackList=false,secretIdField=''}={}){
     return createAccountKeyVault({
         device:createKeyVault(scope),getHash:()=>settings[hashField],fingerprint:fingerprintKey,assertUser:assertKeyUser,
+        getSecretId:secretIdField?()=>settings[secretIdField]||'':undefined,
+        setSecretId:secretIdField?id=>{settings[secretIdField]=id||'';}:undefined,
         readHost:async()=>{
             if(!settings[hashField]&&!hostSecrets.secret_state?.[slot])return '';
             if(hostSecrets.canViewSecrets&&!await hostSecrets.canViewSecrets())return '';
             return await hostSecrets.findSecret?.(slot)||'';
         },
-        writeHost:key=>hostSecrets.writeSecret(slot,key,'鱿鱿绘'),
+        listHost:()=>Array.isArray(hostSecrets.secret_state?.[slot])?hostSecrets.secret_state[slot]:(trackList?[]:undefined),
+        deleteHost:id=>deleteHostSecret(slot,id),
+        refreshHost:()=>hostSecrets.readSecretState?.(),
+        writeHost:key=>hostSecrets.writeSecret(slot,key,IKA_SECRET_LABEL),
     });
 }
-const directVault=connectionVault(hostSecrets.SECRET_KEYS.NOVEL,directUser,'keyHash');
-const customVault=connectionVault(customSecretSlot,JSON.stringify([directUser,'custom-novelai']),'customKeyHash');
+const directVault=connectionVault(hostSecrets.SECRET_KEYS.NOVEL,directUser,'keyHash',{trackList:true});
+const customVault=connectionVault(customSecretSlot,JSON.stringify([directUser,'custom-novelai']),'customKeyHash',{secretIdField:'customSecretId'});
+async function cleanupDuplicateSecrets(){
+    return enqueueSecretWork(async()=>{
+        if(!ownsSettings())return;
+        assertKeyUser();
+        const slots=[hostSecrets.SECRET_KEYS.NOVEL,customSecretSlot];
+        if(!slots.some(slot=>Array.isArray(hostSecrets.secret_state?.[slot]))&&typeof hostSecrets.readSecretState==='function'){
+            await hostSecrets.readSecretState();
+        }
+        if(!ownsSettings())return;
+        assertKeyUser();
+        let exposePromise;
+        const checkExpose=()=>{exposePromise??=Promise.resolve(hostSecrets.canViewSecrets?hostSecrets.canViewSecrets():false).then(Boolean).catch(()=>false);return exposePromise;};
+        let removed=false;
+        writingSecret++;
+        try{
+            for(const slot of slots){
+                const entries=hostSecrets.secret_state?.[slot];
+                if(!Array.isArray(entries))continue;
+                const duplicateIds=await findDuplicateSecretIds(entries,{
+                    label:IKA_SECRET_LABEL,
+                    canExpose:checkExpose,
+                    readSecretById:id=>hostSecrets.findSecret?.(slot,id),
+                });
+                for(const id of duplicateIds){
+                    if(!ownsSettings())return;
+                    assertKeyUser();
+                    try{await deleteHostSecret(slot,id);removed=true;}catch{}
+                }
+            }
+        }finally{writingSecret--;}
+        if(removed&&ownsSettings())await hostSecrets.readSecretState?.();
+    });
+}
 async function directKeyStatus(){
     const hash=connectionSnapshot(settings).keyHash;
     const custom=settings.naiConnection==='custom';
@@ -1426,7 +1475,7 @@ async function openSettings(initialTab,initialPage) {
             }
             refreshFloating();renderAll();
         },
-        saveKey:async input=>{
+        saveKey:input=>enqueueSecretWork(async()=>{
             const key=input.trim()||await directVault.get();
             if(!key)throw Error('请填写官方 NovelAI Key');
             const hash=await fingerprintKey(key);
@@ -1435,15 +1484,15 @@ async function openSettings(initialTab,initialPage) {
             assertKeyUser();settings.keyHash=hash;overviewSummaries.generation.invalidate();
             await persistSettings({key:'official-credentials',select:s=>s.keyHash});
             notices.success('官方 NovelAI Key 已保存');
-        },
-        saveCustomConnection:async(values,{notify=true}={})=>{
+        }),
+        saveCustomConnection:(values,{notify=true}={})=>enqueueSecretWork(async()=>{
             if(getCurrentUserHandle()!==directUser)throw Error('酒馆用户已切换，请刷新页面后重试');
             writingSecret++;
             try{await saveCustomConnection({settings,vault:customVault,...values,fingerprint:fingerprintKey,save});}finally{writingSecret--;}
             overviewSummaries.generation.invalidate();
-            await persistSettings({key:'custom-connection',select:s=>connectionSnapshot(s)});
+            await persistSettings({key:'custom-connection',select:s=>({...connectionSnapshot(s),customSecretId:s.customSecretId||''})});
             if(notify)notices.success('自定义连接已保存');
-        },
+        }),
         savePromptConfig,reloadPromptConfig,savePanelSettingsPatch,reinstallRegex:()=>installDefaults({manual:true}),readPromptParameters,savePromptParameters,listImages,deleteImages,saveCapture,queueStatus,openImage,downloadImages,bindImage,imageStorage,
         chooseFloatingIcon:selected=>showFloatingIconPicker({parent:settingsPopup?.dlg,selected}),
         checkUpdate:force=>updater.check(force),installUpdate:async()=>{await updater.install();versionSummary?.invalidate({forget:true});},refreshPage:()=>location.reload(),
@@ -1614,10 +1663,11 @@ async function init() {
         if(!gen.streamTimer)gen.streamTimer=setTimeout(()=>{gen.streamTimer=null;guard(()=>{scanStream();renderAll();})();},80);
     });
     for(const event of ['SECRET_WRITTEN','SECRET_DELETED','SECRET_ROTATED'])if(c.eventTypes[event])on(c.eventTypes[event],key=>{
-        if(event==='SECRET_WRITTEN'&&writingSecret>0)return;
-        if(key===hostSecrets.SECRET_KEYS.NOVEL||key===customSecretSlot){settings[key===customSecretSlot?'customKeyHash':'keyHash']='';overviewSummaries.generation.invalidate();save();settingsHost?.dispatchEvent(new Event('ika-key-changed'));}
+        if(writingSecret>0)return;
+        if(key===hostSecrets.SECRET_KEYS.NOVEL||key===customSecretSlot){settings[key===customSecretSlot?'customKeyHash':'keyHash']='';if(key===customSecretSlot)settings.customSecretId='';overviewSummaries.generation.invalidate();save();settingsHost?.dispatchEvent(new Event('ika-key-changed'));}
     });
     if(settings.enabled&&!settings.installed)await installDefaults();indexChatImages();await guard(flushPendingWritebacks)();renderAll();await autoLatest().catch(generationError);
+    void cleanupDuplicateSecrets().catch(()=>{});
 
 
 
