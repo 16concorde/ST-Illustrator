@@ -81,7 +81,8 @@ export function renderGenerationTab({
         await panelSession.flush();
         settings.naiConnection=value;
         settings.connectionRevision=(settings.connectionRevision||0)+1;
-        await save();
+        save();
+        await panelSession.flush();
         render();
     },{long:true,options:[['official','官方 NovelAI'],['custom','自定义 NovelAI 兼容接口']]});
 

@@ -946,7 +946,7 @@ async function persistPanelPatch(patch,base,remote){
         try{candidate=mergePromptChanges(before,remoteFields,desired,panelSettingsPatch);}catch(error){error.message='设置存在并发冲突，当前草稿保留，请重新加载最新设置后处理';error.latest=remoteFields;throw error;}
         // Preserve untouched keys saved by other windows so ST's whole-object saveSettings() cannot revert them.
         const fullCandidate={};
-        for(const [key,value] of Object.entries(remote))if(!keys.includes(key)&&value!==undefined)fullCandidate[key]=structuredClone(value);
+        for(const [key,value] of Object.entries(remote))if(!keys.includes(key)&&value!==undefined)fullCandidate[key]=value;
         for(const key of keys)if(candidate[key]!==undefined)fullCandidate[key]=structuredClone(candidate[key]);
         const mergePreviews=()=>{
             for(const p of fullCandidate.profiles||[]){
@@ -958,7 +958,7 @@ async function persistPanelPatch(patch,base,remote){
             mergePreviews();
             for(const [key,value] of Object.entries(fullCandidate)){
                 if(!keys.includes(key)&&LIVE_PROMPT_KEYS.has(key))continue;
-                settings[key]=structuredClone(value);
+                settings[key]=keys.includes(key)?structuredClone(value):value;
             }
             for(const key of keys)if(candidate[key]===undefined)delete settings[key];
             pendingPanel=null;syncSettingsView();

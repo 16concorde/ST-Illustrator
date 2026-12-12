@@ -480,7 +480,7 @@ export function renderConfigTab({
     prompts.append(presetBox);
     for(const [kind,key,label] of [['quality','qualityPreset','质量 Tags'],['uc','ucPreset','UC 负面预设']]){
         const id=resolvePresetId(p.model,kind,p[key]??defaults[key]);
-        field(presetBox,label,id,value=>{p[key]=value;save();render();},{
+        field(presetBox,label,id,value=>{p[key]=value;save();},{
             options:novelAIPresets(p.model,kind).map(item=>[item.id,PRESET_NAMES[item.id]??item.name]),
         });
     }
@@ -551,22 +551,43 @@ export function renderConfigTab({
         if(varietyCheck.disabled)fieldHint(varietyCheck,'当前模型不支持多样性');
     }
 
-    field(params,'尺寸模式',p.imageSizeMode??'fixed',async value=>{p.imageSizeMode=value;await save();render();},{segmented:true,options:[['fixed','固定尺寸'],['ai','自适应构图']]});
-    if(p.imageSizeMode==='ai'){
-        const fallback=field(params,'失败时使用',p.imageOrientationFallback??'portrait',value=>{p.imageOrientationFallback=value;save();},{options:[['portrait','竖图 832×1216'],['landscape','横图 1216×832']]});
-        fieldHint(fallback,'AI 为每张图选择横构图或竖构图，未成功时使用所选尺寸。');
-    }
+    let fallbackWrap=null,widthInput=null,heightInput=null;
+    const sizeButtons=[];
+    const syncSizePresets=()=>{
+        for(const {button,preset} of sizeButtons){
+            const selected=String(p.width===preset.width&&p.height===preset.height);
+            button.dataset.selected=selected;
+            button.setAttribute('aria-pressed',selected);
+        }
+    };
+    const syncSizeMode=()=>{
+        const isAi=p.imageSizeMode==='ai';
+        if(fallbackWrap)fallbackWrap.hidden=!isAi;
+        sizes.hidden=isAi;
+        if(widthInput)widthInput.closest('.ika-field').hidden=isAi;
+        if(heightInput)heightInput.closest('.ika-field').hidden=isAi;
+    };
+
+    field(params,'尺寸模式',p.imageSizeMode??'fixed',value=>{p.imageSizeMode=value;syncSizeMode();save();},{segmented:true,options:[['fixed','固定尺寸'],['ai','自适应构图']]});
+    const fallback=field(params,'失败时使用',p.imageOrientationFallback??'portrait',value=>{p.imageOrientationFallback=value;save();},{options:[['portrait','竖图 832×1216'],['landscape','横图 1216×832']]});
+    fieldHint(fallback,'AI 为每张图选择横构图或竖构图，未成功时使用所选尺寸。');
+    fallbackWrap=fallback.closest('.ika-field');
 
     const sizes=node('div',undefined,'ika-size-options');
-    sizes.hidden=p.imageSizeMode==='ai';
     params.append(sizes);
     for(const preset of sizePresets){
-        const b=action(sizes,preset.name,()=>{p.width=preset.width;p.height=preset.height;save();render();});
+        const b=action(sizes,preset.name,()=>{
+            p.width=preset.width;p.height=preset.height;
+            if(widthInput)widthInput.value=String(preset.width);
+            if(heightInput)heightInput.value=String(preset.height);
+            syncSizePresets();
+            save();
+        },{flush:false});
         b.append(node('small',`${preset.width}×${preset.height}`));
         b.classList.add('ika-size-preset');
-        b.dataset.selected=String(p.width===preset.width&&p.height===preset.height);
-        b.setAttribute('aria-pressed',b.dataset.selected);
+        sizeButtons.push({button:b,preset});
     }
+    syncSizePresets();
 
     const grid=node('div',undefined,'ika-param-grid');
     params.append(grid);
@@ -582,11 +603,13 @@ export function renderConfigTab({
     ]){
         const choices=key==='sampler'?SAMPLER_OPTIONS:key==='scheduler'?SCHEDULER_OPTIONS:null;
         const options=choices&&!choices.some(([id])=>id===p[key])?[[p[key],p[key]],...choices]:choices;
-        const input=field(grid,label,p[key],v=>{p[key]=v;save();},{type,options});
+        const input=field(grid,label,p[key],v=>{p[key]=v;if(key==='width'||key==='height')syncSizePresets();save();},{type,options});
+        if(key==='width')widthInput=input;
+        if(key==='height')heightInput=input;
         if(key==='steps')input.closest('.ika-field').classList.add('ika-param-row-start');
-        if(p.imageSizeMode==='ai'&&['width','height'].includes(key))input.closest('.ika-field').hidden=true;
         if(key==='guidanceRescale'){input.min='0';input.max='1';input.step='0.01';input.disabled=!supportsGuidanceRescale(p.model);}
     }
+    syncSizeMode();
 
     if(!isV5){
         const vibes=section(sideColumn,'Vibe');
@@ -595,18 +618,24 @@ export function renderConfigTab({
         vibeCheck.type='checkbox';
         vibeCheck.disabled=!vibeModelKeys[p.model];
         vibeCheck.checked=!vibeCheck.disabled&&p.vibeEnabled!==false;
-        vibeCheck.onchange=()=>{p.vibeEnabled=vibeCheck.checked;save();render();};
         vibeToggle.append(node('span','启用 Vibe'),vibeCheck);
         vibes.append(vibeToggle);
         if(vibeCheck.disabled)fieldHint(vibeCheck,'当前模型不支持 Vibe');
-        if(vibeModelKeys[p.model]&&p.vibeEnabled!==false){
-            field(vibes,'使用方式',p.vibeMode??'multiple',value=>{
-                if(value==='multiple'&&(p.vibes||[]).length>4){render();throw Error('当前候选超过 4 个，请先减少勾选，再切换「多个」');}
-                p.vibeMode=value;save();render();
-            },{segmented:true,options:[['random','随机 1 个'],['multiple','多个（最多 4 个）']]});
+        const vibePanel=node('div',undefined,'ika-vibe-panel');
+        vibePanel.style.display='contents';
+        vibes.append(vibePanel);
+        const paintVibePanel=()=>{
+            vibePanel.replaceChildren();
+            if(!vibeModelKeys[p.model]||p.vibeEnabled===false)return;
             const choices=node('div',undefined,'ika-vibe-choices');
-            vibes.append(choices);
+            const modeGroup=field(vibePanel,'使用方式',p.vibeMode??'multiple',value=>{
+                if(value==='multiple'&&(p.vibes||[]).length>4){modeGroup.value=p.vibeMode??'random';throw Error('当前候选超过 4 个，请先减少勾选，再切换「多个」');}
+                p.vibeMode=value;save();void profileVibes(choices,p);
+            },{segmented:true,options:[['random','随机 1 个'],['multiple','多个（最多 4 个）']]});
+            vibePanel.append(choices);
             void profileVibes(choices,p);
-        }
+        };
+        vibeCheck.onchange=()=>{p.vibeEnabled=vibeCheck.checked;paintVibePanel();save();};
+        paintVibePanel();
     }
 }

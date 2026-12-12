@@ -1,7 +1,7 @@
 import {panelSettingsPatch as configPatch,isIdArray,reconcileIdArray} from '../platform/panel-settings-patches.js';
 import {applyConfigPatch} from '../prompts/prompt-patches.js';
 import {createPromptAutosave} from './prompt-autosave.js';
-const liveFields=new Set(['promptConfig','startTag','endTag','pattern']);
+const liveFields=new Set(['promptConfig','startTag','endTag','pattern','imageArchive','vibeLibrary']);
 const snapshot=settings=>Object.fromEntries(Object.entries(settings).filter(([key])=>!liveFields.has(key)).map(([key,value])=>[key,structuredClone(value)]));
 function reconcile(target,next,isRoot=true){
     if(Array.isArray(target)&&Array.isArray(next)){
@@ -18,7 +18,14 @@ export function createSettingsPanelSession({settings,persist,onState=()=>{}}){
     let confirmed=snapshot(settings),failure=null,failedPatch=null;const view=structuredClone(confirmed);
     for(const key of liveFields)Object.defineProperty(view,key,{enumerable:true,get:()=>settings[key]});
     const synchronize=remote=>{const local=configPatch(confirmed,snapshot(view));confirmed=structuredClone(remote);reconcile(view,applyConfigPatch(remote,local));};
-    const autosave=createPromptAutosave({delay:0,maxWait:0,onError:error=>{if(failure!==error){failure=error;notify('error',error);}},run:async()=>{
+    let pendingBatch=null;
+    const settleBatch=(error)=>{
+        const current=pendingBatch;
+        if(!current)return;
+        pendingBatch=null;
+        if(error)current.reject(error);else current.resolve();
+    };
+    const autosave=createPromptAutosave({delay:150,maxWait:500,onError:error=>{if(failure!==error){failure=error;notify('error',error);}},run:async()=>{
         const submitted=snapshot(view);
         let base=structuredClone(confirmed),patch=configPatch(base,submitted);
         // Returning to the original choice can follow a write whose read-back failed.
@@ -28,11 +35,12 @@ export function createSettingsPanelSession({settings,persist,onState=()=>{}}){
             base=applyConfigPatch(base,failedPatch);
             patch=configPatch(base,submitted);
         }
-        if(!patch.length)return;
+        if(!patch.length){settleBatch();return;}
         notify('pending');
-        try{await persist(patch,base);const pending=configPatch(submitted,snapshot(view));confirmed=snapshot(settings);reconcile(view,applyConfigPatch(confirmed,pending));failure=null;failedPatch=null;notify('confirmed');}catch(error){if(!reverting)failedPatch=patch;failure=error;notify('error',error);throw error;}
+        try{await persist(patch,base);const pending=configPatch(submitted,snapshot(view));confirmed=snapshot(settings);reconcile(view,applyConfigPatch(confirmed,pending));failure=null;failedPatch=null;notify('confirmed');settleBatch();}
+        catch(error){if(!reverting)failedPatch=patch;failure=error;notify('error',error);settleBatch(error);throw error;}
     }});
-    return {view,request(){const job=autosave.retry();void job.catch(()=>{});return job;},flush:autosave.flush,retry:autosave.retry,canResolveConflict:()=>!!failure?.latest,async resolveConflict(){
+    return {view,request(){if(!pendingBatch){let resolve,reject;const promise=new Promise((res,rej)=>{resolve=res;reject=rej;});promise.catch(()=>{});pendingBatch={promise,resolve,reject};}autosave.schedule();return pendingBatch.promise;},flush:autosave.flush,retry:autosave.retry,canResolveConflict:()=>!!failure?.latest,async resolveConflict(){
         if(!failure?.latest)throw Error('没有可处理的并发冲突');
         const currentView=snapshot(view),latest={...confirmed,...snapshot(failure.latest)},patch=configPatch(confirmed,currentView);
         const reconciledKeys=new Set(),scalarPatch=[];
@@ -65,5 +73,5 @@ export function createSettingsPanelSession({settings,persist,onState=()=>{}}){
         for(const remote of settings.profiles||[]){if(profileId&&remote.id!==profileId)continue;
             for(const collection of [confirmed.profiles,view.profiles]){const target=collection?.find(p=>p.id===remote.id);if(!target)continue;if(remote.preview)target.preview=structuredClone(remote.preview);else delete target.preview;}
         }
-    },refresh(){synchronize(snapshot(settings));},hasPending:()=>autosave.hasPending(),hasFailure:()=>!!failure,dispose(){disposed=true;autosave.dispose();}};
+    },refresh(){synchronize(snapshot(settings));},hasPending:()=>autosave.hasPending(),hasFailure:()=>!!failure,dispose(){disposed=true;settleBatch();autosave.dispose();}};
 }

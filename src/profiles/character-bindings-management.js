@@ -73,16 +73,13 @@ export function createCharacterBindingsManagement({storage,host,locks=globalThis
             if(!cards.length)return {bound:0,total:0};
             const index=(await readIndex()).value;
             const byLocator=new Map(index.owners.filter(r=>r.type==='card'&&r.state!=='missing').map(r=>[r.locator,r]));
-            const deleted=new Set(index.deletedLocators);
-            for(const r of index.owners)if(r.state==='missing')deleted.add(ownerLocatorKey(r));
             let bound=0;
             for(const card of cards){
                 signal?.throwIfAborted();
                 checkScope(expected);
                 const record=byLocator.get(card.locator);
-                if(!record&&deleted.has(ownerLocatorKey(card)))continue;
-                const owner=record ? {type:'card',ownerId:record.ownerId} : {type:'card',stableKey:card.locator};
-                const saved=await storage.load(owner);
+                if(!record)continue;
+                const saved=await storage.load({type:'card',ownerId:record.ownerId});
                 if(saved.archive.bindings.length)bound++;
             }
             checkScope(expected);
